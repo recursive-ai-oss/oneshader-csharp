@@ -2,3 +2,8 @@
 # NAME is a case name (corpus/cases) or a probe file name (corpus/probes). A listed entry that fails is
 # reported as skipped with its reason; a listed entry that passes fails the run until the line is deleted,
 # so the list can only shrink. Unlisted failures fail as usual.
+#
+# An entry may be scoped to one GPU and driver: NAME [device=TEXT driver=TEXT]: reason. It then applies only on a Vulkan
+# device whose name contains the device text and whose driver version text (VkPhysicalDeviceDriverProperties driverInfo)
+# contains the driver text; either part may be left out. On other devices the case runs and must pass as usual.
+rem_negative [device=NVIDIA driver=595.99.02]: NVIDIA driver 595.99.02: unsigned remainder for signed OpSRem, DXC binaries too

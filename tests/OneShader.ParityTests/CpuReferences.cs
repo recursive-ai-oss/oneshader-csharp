@@ -52,6 +52,7 @@ public static class CpuReferences
         "coop_gemm_f32" => CoopGemmF32(model, data),
         "continue_unrolled" => ContinueUnrolled(model, data),
         "atomics_signed" => AtomicsSigned(model, data),
+        "rem_negative" => RemNegative(model, data),
         _ => throw new ArgumentException($"unknown CPU reference '{name}'"),
     };
 
@@ -790,6 +791,38 @@ public static class CpuReferences
         [
             new Expectation(Key(m, bi), Bytes(bits, d.Buffers[bi].Length), ExpectKind.Exact, 0),
             new Expectation(Key(m, vi), Bytes(values, d.Buffers[vi].Length), ExpectKind.Exact, 0),
+        ];
+    }
+
+    // rem_negative: C# `%` truncates toward zero exactly as HLSL does, for integers and for floats (IEEE fmod).
+    private static IReadOnlyList<Expectation> RemNegative(CaseModel m, CaseData d)
+    {
+        uint[] w = Words(d.Buffers[Find(m, ResourceKind.Storage, 0, 0)]);
+        int ii = Find(m, ResourceKind.Storage, 0, 1), fi = Find(m, ResourceKind.Storage, 0, 2);
+        uint[] ints = new uint[w.Length];
+        uint[] floats = new uint[w.Length];
+        for (int t = 0; t < w.Length / 4; t++)
+        {
+            int a = unchecked((int)w[t * 4]), b = unchecked((int)w[t * 4 + 1]);
+            float x = BitConverter.UInt32BitsToSingle(w[t * 4 + 2]), y = BitConverter.UInt32BitsToSingle(w[t * 4 + 3]);
+            unchecked
+            {
+                ints[t * 4] = (uint)(a % b);
+                ints[t * 4 + 1] = (uint)a % (uint)b;
+                ints[t * 4 + 2] = (uint)(a % b);
+                ints[t * 4 + 3] = (uint)(b % a);
+            }
+
+            floats[t * 4] = BitConverter.SingleToUInt32Bits(x % y);
+            floats[t * 4 + 1] = BitConverter.SingleToUInt32Bits(x % y);
+            floats[t * 4 + 2] = BitConverter.SingleToUInt32Bits(x % y);
+            floats[t * 4 + 3] = BitConverter.SingleToUInt32Bits(y % x);
+        }
+
+        return
+        [
+            new Expectation(Key(m, ii), Bytes(ints, d.Buffers[ii].Length), ExpectKind.Exact, 0),
+            new Expectation(Key(m, fi), Bytes(floats, d.Buffers[fi].Length), ExpectKind.Exact, 0),
         ];
     }
 

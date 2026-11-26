@@ -640,8 +640,12 @@ internal sealed partial class Session
         {
             if (!_diag.HasErrorAt(at.Span))
             {
+                // A caller-supplied resolver decides for itself where to look; include paths may not apply to it.
+                string hint = searched.Count == 1 && searched[0] == IncludeSearchLabels.CustomResolver
+                    ? $"The include resolver returned nothing for '{name}' (requested from '{f.File.Path}'). Check that it handles this name and the including file's path"
+                    : "Check the spelling, or add the directory that contains it to the include paths";
                 _diag.Error(PreprocessorCodes.IncludeNotFound,
-                    $"cannot find include file '{name}'; searched: {string.Join(", ", searched.ConvertAll(d => "'" + d + "'"))}. Check the spelling, or add the directory that contains it to the include paths",
+                    $"cannot find include file '{name}'; searched: {string.Join(", ", searched.ConvertAll(d => "'" + d + "'"))}. {hint}",
                     at.Span);
             }
 

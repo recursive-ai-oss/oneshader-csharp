@@ -29,6 +29,16 @@ public class PreprocessorDiagnosticTests
     }
 
     [Fact]
+    public void MissingIncludeFromACustomResolverDoesNotSuggestIncludePaths()
+    {
+        var options = new CompileOptions { IncludeResolver = (name, includer, system) => null };
+        CompileResult r = ShaderCompiler.Compile("#include \"missing.h\"\n", "a.hlsl", options, TestContext.Current.CancellationToken);
+        Assert.Equal(
+            ["a.hlsl(1,10): error OSH0120: cannot find include file 'missing.h'; searched: 'the include resolver'. The include resolver returned nothing for 'missing.h' (requested from 'a.hlsl'). Check that it handles this name and the including file's path"],
+            r.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()).ToArray());
+    }
+
+    [Fact]
     public void ErrorInIncludedFileIsReportedInThatFile()
     {
         var files = new Dictionary<string, string> { ["inc.h"] = "// header\n\n\n#error boom\n" };

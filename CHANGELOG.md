@@ -5,6 +5,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Tests: signed `%` is pinned to truncating remainders in every output. SPIR-V uses `OpSRem` for signed integers, `OpUMod` for unsigned and `OpFRem` for floats and `fmod`, never `OpSMod`/`OpFMod` (checked with the optimizer on and off); constant folding gives `-5 % 3 == -2`, `5 % -3 == 2` and `-5.5 % 3 == -2.5`; MSL and WGSL keep their truncating `%`/`fmod` forms. The new `rem_negative` corpus case computes them from buffer data (no folding) with the optimizer on and off and with DXC, and checks the words against the CPU. No compiler output changes.
+- Diagnostics: OSH0120 (include not found) no longer tells you to add include paths when the include came from a custom `IncludeResolver` delegate; it says the resolver returned nothing for that name and what to check. The message for search-path includes is unchanged.
+- Docs: README lists a known issue: signed `%` with negative operands returns the unsigned remainder on NVIDIA driver 595.99.02, from SPIR-V of any compiler. Corpus known gaps can now be scoped to one device and driver.
+- Docs: the tool README's "about 2.4 times faster than DXC" is labelled as measured on 0.3.0-dev and not re-measured since 1.0, like the main README and docs/performance.md.
+
 ## [1.7.1]
 
 - Fixed: WGSL for signed `InterlockedMin`/`InterlockedMax` on a structured or byte-address buffer, and for `InterlockedCompareExchange`/`InterlockedCompareStore` on a buffer, was rejected by naga ("Argument 'p' ... is a pointer of space Storage ... which can't be passed into functions"; the helpers `osh_atomic_min_i32` and `osh_atomic_cas_storage_u32`). WGSL only allows pointer parameters to function and private memory, so the compare-exchange loops are now written out where the atomic is used. Signed comparisons stay signed and a compare-exchange returns the original value and stores only on a match; the new `atomics_signed` corpus case checks both on Vulkan (against DXC and a CPU result), Metal, naga and in the browser. WGSL output changes only for shaders that used these atomics; SPIR-V and MSL were not affected.

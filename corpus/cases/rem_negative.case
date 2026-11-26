@@ -1,0 +1,8 @@
+# Signed, unsigned, vector and float remainders with every sign combination of dividend and divisor, from buffer data so nothing folds: results truncate toward zero.
+case rem_negative
+shader compute/rem_negative.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : -5i 3i -5.5 3.0 5i -3i 5.5 -3.0 -5i -3i -5.5 -3.0 5i 3i 5.5 3.0 -7i 2i -7.25 2.0 7i -2i 7.25 -2.0 -8i 4i -9.0 4.0 -1i 5i -5.0 1.5
+storage 0 1 out size=128
+storage 0 2 out size=128
+expect rem_negative

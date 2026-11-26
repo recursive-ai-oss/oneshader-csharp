@@ -21,6 +21,13 @@ public interface IIncludeResolver
     SourceFile? Resolve(string name, bool isAngled, SourceFile includer, IList<string> searched);
 }
 
+/// <summary>Text the resolvers put in the "searched" list; the preprocessor words its not-found hint by it.</summary>
+internal static class IncludeSearchLabels
+{
+    /// <summary>What a caller-supplied <see cref="OneShader.IncludeResolver"/> delegate reports instead of directories.</summary>
+    public const string CustomResolver = "the include resolver";
+}
+
 /// <summary>
 /// Shared lookup order: for <c>"name"</c> the including file's directory first, then the include
 /// directories in order; for <c>&lt;name&gt;</c> the include directories, then (as a convenience for

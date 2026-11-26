@@ -54,6 +54,9 @@ public sealed unsafe partial class VkContext : IDisposable
     /// <summary>Name of the selected device, e.g. "NVIDIA GeForce RTX 4070".</summary>
     public string DeviceName { get; private set; } = "";
 
+    /// <summary>The driver's own version text (VkPhysicalDeviceDriverProperties::driverInfo), e.g. "595.99.02" on NVIDIA; may be empty.</summary>
+    public string DriverInfo { get; private set; } = "";
+
     /// <summary>True when the validation layer is active.</summary>
     public bool ValidationEnabled { get; private set; }
 
@@ -248,6 +251,10 @@ public sealed unsafe partial class VkContext : IDisposable
         Physical = devices[best];
         Api.GetPhysicalDeviceProperties(Physical, out PhysicalDeviceProperties chosen);
         DeviceName = SilkMarshal.PtrToString((nint)chosen.DeviceName) ?? "";
+        var driver = new PhysicalDeviceDriverProperties { SType = StructureType.PhysicalDeviceDriverProperties };
+        var driverQuery = new PhysicalDeviceProperties2 { SType = StructureType.PhysicalDeviceProperties2, PNext = &driver };
+        Api.GetPhysicalDeviceProperties2(Physical, &driverQuery);
+        DriverInfo = SilkMarshal.PtrToString((nint)driver.DriverInfo) ?? "";
 
         uint familyCount = 0;
         Api.GetPhysicalDeviceQueueFamilyProperties(Physical, ref familyCount, null);

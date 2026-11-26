@@ -41,7 +41,7 @@ internal static class Frontend
         public SourceFile? Resolve(string name, bool isAngled, SourceFile includer, IList<string> searched)
         {
             var r = resolver(name, includer.Path, isAngled);
-            searched.Add("the include resolver");
+            searched.Add(IncludeSearchLabels.CustomResolver);
             return r is null ? null : new SourceFile(r.Path, r.Text);
         }
     }

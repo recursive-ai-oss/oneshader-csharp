@@ -15,7 +15,7 @@ and binding code that match the compiled shader.
 How many times faster or slower OneShader compiles a shader than DXC (the
 released binary, SPIR-V output), one process per entry point over 68 corpus
 entry points, geometric mean, log scale, measured on version 0.3.0-dev (commit
-f0f3274). A bar to the right is a win for OneShader, a bar to the left is a loss:
+f0f3274) and not re-measured since 1.0. A bar to the right is a win for OneShader, a bar to the left is a loss:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/recursive-ai-oss/oneshader-csharp/main/docs/img/oneshader-hero-dark.svg">
@@ -144,6 +144,10 @@ ray-tracing stages, bindless resources and cooperative matrices on WebGPU, and t
 features on some targets (the backend pages list them). The public API and the
 generated code follow [Semantic Versioning](https://semver.org/); the
 [changelog](CHANGELOG.md) lists what each release changes.
+
+### Known issues
+
+- Signed `%` with a negative operand returns the unsigned remainder on NVIDIA driver 595.99.02 (seen on an RTX 4070): `-5 % 3` gives 2, and `5 % -3` gives 5. This is a driver issue and affects SPIR-V from any compiler, DXC included. The SPIR-V OneShader emits is correct (`OpSRem`, as DXC emits), and other drivers (RADV, llvmpipe) return the truncating result.
 
 ## Where to go
 
