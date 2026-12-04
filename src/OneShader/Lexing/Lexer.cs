@@ -483,25 +483,25 @@ public static class Lexer
         return suffix.Length == 1 && suffix[0] is 'f' or 'F' or 'h' or 'H' ? TokenKind.FloatLiteral : TokenKind.InvalidNumber;
     }
 
+    // DXC black box: u, l, ul, lu, ll, ull, llu in either case, with 'll' written in one case ('lL' and 'Ll' are
+    // rejected) and 'u' only at the start or the end ('lul' is rejected).
     private static bool IsIntSuffix(ReadOnlySpan<char> s)
     {
-        int u = 0, l = 0;
-        foreach (char c in s)
+        if (s.Length > 0 && s[0] is 'u' or 'U')
         {
-            if (c is 'u' or 'U')
-            {
-                u++;
-            }
-            else if (c is 'l' or 'L')
-            {
-                l++;
-            }
-            else
-            {
-                return false;
-            }
+            s = s[1..];
+        }
+        else if (s.Length > 0 && s[^1] is 'u' or 'U')
+        {
+            s = s[..^1];
         }
 
-        return u <= 1 && l <= 2;
+        return s.Length switch
+        {
+            0 => true,
+            1 => s[0] is 'l' or 'L',
+            2 => (s[0] == 'l' && s[1] == 'l') || (s[0] == 'L' && s[1] == 'L'),
+            _ => false,
+        };
     }
 }

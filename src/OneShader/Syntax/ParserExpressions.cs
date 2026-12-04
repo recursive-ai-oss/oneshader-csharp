@@ -225,9 +225,17 @@ internal sealed partial class ParserImpl
         }
 
         i++;
+        string last = t.Text;
         while (Peek(i).Kind == TokenKind.ColonColon && Peek(i + 1).Kind == TokenKind.Identifier)
         {
+            last = Peek(i + 1).Text;
             i += 2;
+        }
+
+        // '(S::K)' names a static member or enumerator, not a type, unless the last part is itself a type name.
+        if (last != t.Text && !IsKnownTypeName(last))
+        {
+            return false;
         }
 
         if (Peek(i).Kind == TokenKind.Less)
@@ -349,6 +357,13 @@ internal sealed partial class ParserImpl
             args.Add(ParseAssignment());
             if (!Accept(TokenKind.Comma))
             {
+                break;
+            }
+
+            if (At(TokenKind.RParen))
+            {
+                Report(SyntaxCodes.ExpectedExpression, "Expected an expression after ',' in the argument list but found ')'. Remove the comma or add the missing argument.", SpanOf(Cur));
+                args.Add(new BadExpression(SpanOf(Cur)));
                 break;
             }
 

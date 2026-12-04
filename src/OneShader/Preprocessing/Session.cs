@@ -124,7 +124,7 @@ internal sealed partial class Session
         if (!Lexer.LexInto(file, _interner, list, _opts.MaxOutputTokens))
         {
             // Stop before the rest of a huge file is turned into tokens: they would cost memory the output limit is there to protect.
-            Abort(PreprocessorCodes.LimitExceeded, $"the file '{file.Path}' has more than {Preprocessor.Int(_opts.MaxOutputTokens)} tokens; split it up or generate less code", list[^1].Span);
+            Abort(PreprocessorCodes.LimitExceeded, $"the file '{file.Path}' has more than {Preprocessor.Int(_opts.MaxOutputTokens)} tokens; split it up or generate less code", list.Count > 0 ? list[^1].Span : new SourceSpan(file.Path, 1, 1));
         }
 
         c = new CachedFile(list.ToArray());
@@ -627,7 +627,7 @@ internal sealed partial class Session
         if (_files.Count >= _opts.MaxIncludeDepth)
         {
             _diag.Error(PreprocessorCodes.IncludeTooDeep,
-                $"'#include' nesting is deeper than {Preprocessor.Int(_opts.MaxIncludeDepth)} levels; include chain: {DescribeChain(name)}. Add '#pragma once' or an include guard to the file that includes itself",
+                $"'#include' nesting is deeper than {Preprocessor.Int(Math.Max(0, _opts.MaxIncludeDepth))} levels; include chain: {DescribeChain(name)}. Add '#pragma once' or an include guard to the file that includes itself",
                 at.Span);
             _aborted = true;
             return;
@@ -682,7 +682,9 @@ internal sealed partial class Session
         int first = paths.IndexOf(next);
         if (first < 0)
         {
-            return "... -> " + string.Join(" -> ", paths.GetRange(paths.Count - 3, 3)) + " -> " + next;
+            // A small MaxIncludeDepth can stop the chain with fewer than three files open.
+            int count = Math.Min(3, paths.Count);
+            return (paths.Count > count ? "... -> " : string.Empty) + string.Join(" -> ", paths.GetRange(paths.Count - count, count)) + " -> " + next;
         }
 
         int second = paths.IndexOf(next, first + 1);

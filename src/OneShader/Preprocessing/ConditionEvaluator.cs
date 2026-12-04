@@ -51,7 +51,7 @@ internal sealed class ConditionEvaluator
         return !e._failed && v.V != 0;
     }
 
-    private void Fail(Token at, string message)
+    private void Fail(Token at, string message, string code = PreprocessorCodes.BadExpression)
     {
         if (_failed)
         {
@@ -59,7 +59,7 @@ internal sealed class ConditionEvaluator
         }
 
         _failed = true;
-        _diag.Error(PreprocessorCodes.BadExpression, message, at.Span.IsKnown ? at.Span : _directive.Span);
+        _diag.Error(code, message, at.Span.IsKnown ? at.Span : _directive.Span);
     }
 
     private Token Last => _t[^1];
@@ -195,7 +195,7 @@ internal sealed class ConditionEvaluator
                 {
                     if (eval)
                     {
-                        Fail(op, $"division by zero in the expression ('{op.Text}' with a right side of 0); change the divisor");
+                        Fail(op, $"division by zero in the expression ('{op.Text}' with a right side of 0); change the divisor", PreprocessorCodes.DivisionByZero);
                     }
 
                     return default;

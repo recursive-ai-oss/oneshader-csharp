@@ -110,12 +110,12 @@ public class CompileLimitTests
 
         var wgsl = Compile(two, new CompileOptions { Targets = [CompileTarget.SpirV, CompileTarget.Wgsl, CompileTarget.Msl] });
         Assert.True(wgsl.Success);
-        string[] warn = wgsl.Diagnostics.Where(d => d.Code == "OSH0368").Select(d => d.ToString()).ToArray();
+        string[] warn = wgsl.Diagnostics.Where(d => d.Code == "OSH0369").Select(d => d.ToString()).ToArray();
         Assert.Equal(2, warn.Length);
         Assert.Contains("WebGPU guarantees only 16384", warn[0]);
         Assert.Contains("Metal allows at most 32768", warn[1]);
 
-        Assert.DoesNotContain(Compile(two).Diagnostics, d => d.Code == "OSH0368");
+        Assert.DoesNotContain(Compile(two).Diagnostics, d => d.Code == "OSH0369");
     }
 
     private static string Nested(int n) =>

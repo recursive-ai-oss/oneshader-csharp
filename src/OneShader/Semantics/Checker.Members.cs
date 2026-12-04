@@ -556,17 +556,15 @@ internal sealed partial class Checker
     // ------------------------------------------------------------ barriers
 
     private readonly HashSet<FunctionSymbol> _syncReported = [];
+    private readonly HashSet<FunctionSymbol> _discardReported = [];
 
-    /// <summary>Barriers that wait for a thread group exist only in compute shaders; find the ones a vertex or pixel entry point can reach.</summary>
+    /// <summary>Thread-group barriers exist only in compute shaders and discarding only in pixel shaders; find the ones another stage's entry point can reach.</summary>
     private void CheckGroupSyncStages()
     {
         foreach (var e in Entries)
         {
-            if (e.Stage == ShaderStage.Compute)
-            {
-                continue;
-            }
-
+            bool computeEntry = e.Stage == ShaderStage.Compute;
+            bool pixelEntry = e.Stage == ShaderStage.Pixel;
             var seen = new HashSet<FunctionSymbol>();
             var stack = new Stack<FunctionSymbol>();
             stack.Push(e.Function);
@@ -579,9 +577,14 @@ internal sealed partial class Checker
                     continue;
                 }
 
-                if (f.GroupSyncSpan is { } where && _syncReported.Add(f))
+                if (!computeEntry && f.GroupSyncSpan is { } where && _syncReported.Add(f))
                 {
                     Err(SemanticCodes.BadAtomic, "'" + f.GroupSyncName + "' synchronizes a thread group, which only compute shaders have, but the " + e.Stage.ToString().ToLowerInvariant() + " shader '" + e.Function.Name + "' reaches it. Remove the call, or keep it in code that only compute entry points run.", where);
+                }
+
+                if (!pixelEntry && f.DiscardSpan is { } dw && _discardReported.Add(f))
+                {
+                    Err(SemanticCodes.BadJump, "'" + f.DiscardName + "' discards a pixel, which only pixel shaders can do, but the " + e.Stage.ToString().ToLowerInvariant() + " shader '" + e.Function.Name + "' reaches it. Remove it, or keep it in code that only pixel entry points run.", dw);
                 }
 
                 for (int i = f.Callees.Count - 1; i >= 0; i--)
