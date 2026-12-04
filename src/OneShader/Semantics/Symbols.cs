@@ -278,6 +278,9 @@ internal sealed class CBufferSymbol : Symbol
 
     public StructType Struct { get; }
 
+    /// <summary>True for a tbuffer, which is a read-only storage buffer rather than a uniform block.</summary>
+    public bool IsTextureBuffer { get; init; }
+
     public List<VariableSymbol> Members { get; } = [];
 
     public ResourceDecl? Resource { get; set; }
@@ -489,6 +492,47 @@ internal sealed class Scope
             {
                 return sym;
             }
+
+            if (s._usings is not null && s.LookupInUsings(name, 0) is { } viaUsing)
+            {
+                return viaUsing;
+            }
+        }
+
+        return null;
+    }
+
+    private List<Scope>? _usings;
+
+    /// <summary>Makes the names of a namespace visible here, as <c>using namespace</c> does.</summary>
+    public void AddUsing(Scope ns)
+    {
+        _usings ??= [];
+        if (!_usings.Contains(ns) && !ReferenceEquals(ns, this))
+        {
+            _usings.Add(ns);
+        }
+    }
+
+    // A using-directive can name a namespace that itself uses another; the depth stops directives that point at each other.
+    private Symbol? LookupInUsings(string name, int depth)
+    {
+        if (_usings is null || depth > 8)
+        {
+            return null;
+        }
+
+        foreach (var u in _usings)
+        {
+            if (u._map.TryGetValue(name, out var sym))
+            {
+                return sym;
+            }
+
+            if (u.LookupInUsings(name, depth + 1) is { } deeper)
+            {
+                return deeper;
+            }
         }
 
         return null;
@@ -521,6 +565,9 @@ internal sealed class ExprInfo
     public long? LiteralValue { get; set; }
 
     public bool IsLValue { get; set; }
+
+    /// <summary>For a member access that names a bit-field: the field. <see cref="FieldIndex"/> then indexes its storage unit.</summary>
+    public BitFieldMember? BitField { get; set; }
 
     /// <summary>For operators: the type both operands are converted to before the operation.</summary>
     public HlslType? OperandType { get; set; }

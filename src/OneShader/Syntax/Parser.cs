@@ -89,6 +89,8 @@ internal sealed partial class ParserImpl
     private bool _tooDeepReported;
     private IReadOnlyList<TemplateParameter> _pendingTemplate = [];
     private int _pendingTemplateStart;
+    private List<TemplateParameter>? _syntheticDimensions;
+    private int _structBodies;
 
     public ParserImpl(IReadOnlyList<Token> tokens, DiagnosticBag diag, string file, CancellationToken ct, HashSet<string>? userTypes = null, HashSet<string>? templateNames = null)
     {
@@ -407,7 +409,7 @@ internal sealed partial class ParserImpl
         try
         {
             var d = ParseDeclarationCore(global);
-            if (pending.Count > 0)
+            if (pending.Count > 0 || d is FunctionDeclaration { TemplateParameters.Count: > 0, Source: null })
             {
                 RememberTemplate(d, startPos);
             }
@@ -481,6 +483,11 @@ internal sealed partial class ParserImpl
                     || (Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind is TokenKind.LBrace or TokenKind.Colon or TokenKind.Semicolon):
                 {
                     var sd = ParseStructDeclaration(attrs, template, startSpan);
+                    if (sd.IsForwardDeclaration)
+                    {
+                        return sd;
+                    }
+
                     if (At(TokenKind.Identifier) && !IsReservedWord(Cur.Text))
                     {
                         // struct { ... } instance;
@@ -503,6 +510,8 @@ internal sealed partial class ParserImpl
                     return ParseNamespace(attrs, startSpan);
                 case "typedef":
                     return ParseTypedef(attrs, startSpan);
+                case "using" when Peek(1).Kind == TokenKind.Identifier && Peek(1).Text == "namespace":
+                    return ParseUsingNamespace(attrs, startSpan);
                 case "using" when Peek(1).Kind == TokenKind.Identifier && Peek(2).Kind == TokenKind.Equal:
                     return ParseUsing(attrs, startSpan);
             }
@@ -1081,6 +1090,14 @@ internal sealed partial class ParserImpl
             Expect(TokenKind.RBracket, "to close the array size");
         }
 
+        Expression? bits = null;
+        if (_structBodies > 0 && At(TokenKind.Colon) && Peek(1).Kind == TokenKind.IntLiteral)
+        {
+            // A struct member 'uint a : 3;' is a bit-field; a name after the colon would be a semantic.
+            Advance();
+            bits = ParseConditional();
+        }
+
         var ann = ParseAnnotations();
         Expression? init = null;
         if (Accept(TokenKind.Equal))
@@ -1114,7 +1131,7 @@ internal sealed partial class ParserImpl
             }
         }
 
-        var decl = new Declarator(SpanFrom(name.Span), name, dims, ann, init);
+        var decl = new Declarator(SpanFrom(name.Span), name, dims, ann, init) { BitWidth = bits };
         decl.StateBlock = stateBlock;
         return decl;
     }
@@ -1128,6 +1145,8 @@ internal sealed partial class ParserImpl
 
         Expect(TokenKind.LParen);
         var ps = new List<ParameterDeclaration>();
+        var savedSynthetic = _syntheticDimensions;
+        _syntheticDimensions = [];
         if (AtIdent("void") && Peek(1).Kind == TokenKind.RParen)
         {
             Advance();
@@ -1156,6 +1175,15 @@ internal sealed partial class ParserImpl
         }
 
         Expect(TokenKind.RParen, "to close the parameter list");
+        if (_syntheticDimensions.Count > 0)
+        {
+            // A parameter 'float a[]' takes an array of any length: it is a template over the length, deduced from the argument.
+            var all = new List<TemplateParameter>(template);
+            all.AddRange(_syntheticDimensions);
+            template = all;
+        }
+
+        _syntheticDimensions = savedSynthetic;
         if (AtIdent("const"))
         {
             Advance();
@@ -1192,8 +1220,19 @@ internal sealed partial class ParserImpl
         var dims = new List<Expression?>();
         while (At(TokenKind.LBracket))
         {
-            Advance();
-            dims.Add(At(TokenKind.RBracket) ? null : ParseAssignment());
+            var open = Advance();
+            if (At(TokenKind.RBracket) && _syntheticDimensions is not null)
+            {
+                var dn = new Identifier(SpanOf(open), "__osh_len" + _syntheticDimensions.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                var uintType = new NamedTypeSyntax(SpanOf(open), new QualifiedName(SpanOf(open), [new Identifier(SpanOf(open), "uint")]), []);
+                _syntheticDimensions.Add(new TemplateParameter(SpanOf(open), dn, uintType, null));
+                dims.Add(new NameExpression(SpanOf(open), new QualifiedName(SpanOf(open), [dn])));
+            }
+            else
+            {
+                dims.Add(At(TokenKind.RBracket) ? null : ParseAssignment());
+            }
+
             Expect(TokenKind.RBracket, "to close the array size");
         }
 
@@ -1245,7 +1284,7 @@ internal sealed partial class ParserImpl
             {
                 // Forward declaration: struct Foo;
                 Advance();
-                return new StructDeclaration(SpanFrom(start), attrs, isClass, name, template, bases, members);
+                return new StructDeclaration(SpanFrom(start), attrs, isClass, name, template, bases, members) { IsForwardDeclaration = true };
             }
 
             Expect(TokenKind.LBrace, "to start the struct body");
@@ -1254,6 +1293,7 @@ internal sealed partial class ParserImpl
         }
 
         Advance();
+        _structBodies++;
         while (!AtEof && !At(TokenKind.RBrace))
         {
             CheckCancel();
@@ -1275,6 +1315,7 @@ internal sealed partial class ParserImpl
             }
         }
 
+        _structBodies--;
         Expect(TokenKind.RBrace, "to close the struct");
         return new StructDeclaration(SpanFrom(start), attrs, isClass, name, template, bases, members);
     }
@@ -1342,6 +1383,7 @@ internal sealed partial class ParserImpl
         var ann = ParseAnnotations();
         var members = new List<VariableDeclaration>();
         Expect(TokenKind.LBrace, "to start the constant buffer body");
+        _structBodies++;
         while (!AtEof && !At(TokenKind.RBrace))
         {
             CheckCancel();
@@ -1373,6 +1415,7 @@ internal sealed partial class ParserImpl
             }
         }
 
+        _structBodies--;
         Expect(TokenKind.RBrace, "to close the constant buffer");
         Accept(TokenKind.Semicolon);
         return new ConstantBufferDeclaration(SpanFrom(start), attrs, tb, name, ann, members);
@@ -1403,6 +1446,15 @@ internal sealed partial class ParserImpl
         while (Accept(TokenKind.Comma));
         Expect(TokenKind.Semicolon, "after the typedef");
         return new TypedefDeclaration(SpanFrom(start), attrs, mods, type, ds);
+    }
+
+    private UsingNamespaceDeclaration ParseUsingNamespace(List<AttributeSyntax> attrs, SourceSpan start)
+    {
+        Advance();
+        Advance();
+        var name = ParseQualifiedName();
+        Expect(TokenKind.Semicolon, "after the using directive");
+        return new UsingNamespaceDeclaration(SpanFrom(start), attrs, name);
     }
 
     private TypedefDeclaration ParseUsing(List<AttributeSyntax> attrs, SourceSpan start)
