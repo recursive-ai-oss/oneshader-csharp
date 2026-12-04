@@ -104,6 +104,14 @@ public partial class ReflectionVsDxcTests
                     {
                         // DXC names a cbuffer block type.<name> and a ConstantBuffer<T> block type.ConstantBuffer.<T>.
                         string typeName = res.Kind != ResourceKind.ConstantBuffer ? lay.Name : res.HlslType.StartsWith("ConstantBuffer<", System.StringComparison.Ordinal) ? "type_ConstantBuffer_" + lay.Name : "type_" + lay.Name;
+                        // A tbuffer is a plain block named type.<name> in DXC's output, without the runtime array of a structured buffer.
+                        bool tbuffer = res.Kind == ResourceKind.ReadOnlyStorageBuffer && lay.Members.Count > 0 && !offsets.ContainsKey((typeName, lay.Members[0].Name))
+                            && offsets.ContainsKey(("type_" + res.Name, lay.Members[0].Name));
+                        if (tbuffer)
+                        {
+                            typeName = "type_" + res.Name;
+                        }
+
                         foreach (var mem in lay.Members)
                         {
                             if (mem.Name.StartsWith("__base_", System.StringComparison.Ordinal))
@@ -117,7 +125,7 @@ public partial class ReflectionVsDxcTests
                             Assert.Equal(off, mem.Offset);
                         }
 
-                        if (res.Kind != ResourceKind.ConstantBuffer)
+                        if (res.Kind != ResourceKind.ConstantBuffer && !tbuffer)
                         {
                             Assert.True(strides.TryGetValue("_runtimearr_" + lay.Name, out uint st), $"{res.Name}: no array stride");
                             Assert.Equal(st, lay.Size);
