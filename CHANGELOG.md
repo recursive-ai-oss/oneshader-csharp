@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed (SPIR-V): integer and bool matrices in constant, structured and push-constant buffers, which are arrays of row vectors, no longer get `MatrixStride` and `ColMajor`/`RowMajor` decorations (SPIR-V allows them on matrix types only). Valid for `spirv-val` and NVIDIA, but Mesa's lavapipe aborted on them in 1.7.2. Float matrices and array strides are unchanged.
 - Docs: the WGSL page no longer lists integer and bool matrices as unsupported (they compile since 1.7.2); the README known issue for signed `%` with a negative operand also names NVIDIA driver 620.73.04; the tool README says it runs on .NET 10 or any later runtime.
 ## [1.7.2]
 
