@@ -46,7 +46,7 @@ public sealed class PreprocessorOptions
     /// </summary>
     public int? SpirvMinorVersion { get; set; }
 
-    /// <summary>Deepest <c>#include</c> nesting before the include is refused. Default 64.</summary>
+    /// <summary>Deepest <c>#include</c> nesting before the include is refused with OSH0122. Default 64. A value below 1 refuses every include.</summary>
     public int MaxIncludeDepth { get; set; } = 64;
 
     /// <summary>Most files opened by <c>#include</c> in one run (catches exponential include trees). Default 4096.</summary>
@@ -58,7 +58,7 @@ public sealed class PreprocessorOptions
     /// <summary>Most tokens in the output before the run stops. Default 2 million (the largest shaders have a few hundred thousand tokens).</summary>
     public int MaxOutputTokens { get; set; } = 2_000_000;
 
-    /// <summary>Deepest nesting of macro calls inside macro arguments. Default 128.</summary>
+    /// <summary>Deepest nesting of macro calls inside macro arguments (OSH0127). Default 128.</summary>
     public int MaxMacroNesting { get; set; } = 128;
 }
 
