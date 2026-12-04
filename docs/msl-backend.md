@@ -16,7 +16,8 @@ The same module and options always give the same text. Unsupported constructs ar
   the entry function; every helper that touches one (directly or through its callees) receives it as an extra reference
   parameter. Resources are entry-function arguments and are passed to helpers the same way.
 - **Matrices.** HLSL `floatRxC` is MSL `floatRxC` (R columns of C components), so `m[i]` is row `i`, and `mul(a, b)` is
-  `b * a`. Only float and half matrices exist in MSL; others are an error.
+  `b * a`. Only float and half matrices exist in MSL, so integer and bool matrices are `array<intC, R>` (an array of rows) and `mul`,
+  `transpose` and arithmetic on them are written out row by row. Matrices with one row or one column are scalars and vectors.
 - **Buffers keep the byte layout of the SPIR-V target.** Every buffer struct is emitted with `packed_*` vectors, padded
   array elements and explicit `uchar padN[]` members so each member sits at its reflected offset; `bool` is a 32-bit
   `uint`. Matrices are stored as lines (columns when column-major) and converted when loaded or stored. Compile the
@@ -133,7 +134,7 @@ Without the option the text has no directives.
 ## Not supported (errors)
 
 `double` (Metal has no 64-bit float); `SV_CullDistance`; `GetDimensions` on structured buffers (`ArrayLength`: Metal cannot
-query it); atomics on textures (Metal 3.1); `WaveMatch` and `WaveMultiPrefix*` (front-end error); the lane index and count in vertex shaders (Metal has no SIMD-group attribute for them); integer/bool matrices; 64-bit integer vectors in
+query it); atomics on textures (Metal 3.1); `WaveMatch` and `WaveMultiPrefix*` (front-end error); the lane index and count in vertex shaders (Metal has no SIMD-group attribute for them); 64-bit integer vectors in
 buffers; jumps out of several nested loops at once; comparison sampling on 1D/3D textures; texel offsets on cube/1D textures; overlapping `packoffset` members.
 
 Known deviations: `discard` in a helper that was not inlined calls `discard_fragment()` and returns, so the caller keeps running with writes suppressed; memory-only barriers are emitted as full threadgroup barriers (MSL 2.4 has no fence); signed integer

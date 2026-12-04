@@ -1,0 +1,10 @@
+# One-row and one-column matrices in constant and structured buffers, packed both ways, plus integer matrices in registers.
+# Rows and Columns are 64 bytes each (a, then a matrix and a scalar three times); the structured buffers hold two elements.
+case types_matrix_shapes
+shader types/matrix_shapes.hlsl
+dispatch CSMain 1 1 1
+uniform 0 0 : 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0 11.0 12.0 13.0 14.0 15.0 16.0
+uniform 0 1 : -1.75 -1.5 -1.25 -1.0 -0.75 -0.5 -0.25 0.0 0.25 0.5 0.75 1.0 1.25 1.5 1.75 2.0
+storage 0 2 : 100.0 101.0 102.0 103.0 104.0 105.0 106.0 107.0 108.0 109.0 110.0 111.0 112.0 113.0 114.0 115.0 116.0 117.0 118.0 119.0 120.0 121.0 122.0 123.0 124.0 125.0 126.0 127.0 128.0 129.0 130.0 131.0
+storage 0 3 : -50.0 -48.5 -47.0 -45.5 -44.0 -42.5 -41.0 -39.5 -38.0 -36.5 -35.0 -33.5 -32.0 -30.5 -29.0 -27.5 -26.0 -24.5 -23.0 -21.5 -20.0 -18.5 -17.0 -15.5 -14.0 -12.5 -11.0 -9.5 -8.0 -6.5 -5.0 -3.5
+storage 0 4 out size=352

@@ -53,8 +53,11 @@ internal sealed partial class MslEmitter
     private void Fail(string code, string message, SourceSpan span = default)
     {
         _failed = true;
-        _d.Error(code, message, span);
+        _d.Error(code, message, span.IsKnown ? span : _span);
     }
+
+    /// <summary>The source position being emitted, so that diagnostics about types and layouts still point at the HLSL line.</summary>
+    private SourceSpan _span;
 
     private void Unsupported(string what, SourceSpan span = default) => Fail(MslCodes.Unsupported, what, span);
 

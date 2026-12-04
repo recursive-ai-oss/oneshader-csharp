@@ -65,6 +65,9 @@ internal sealed partial class SpirvEmitter
     private EntryPoint _ep = null!;
     private bool _failed;
 
+    /// <summary>The source position the emitter is working on, so that diagnostics about types and layouts still point at the HLSL line.</summary>
+    private SourceSpan _span;
+
     private readonly Dictionary<GlobalVariable, uint> _globalIds = [];
     private readonly Dictionary<IrValue, uint> _ptrPointee = [];
     private readonly Dictionary<IrFunction, uint> _fnIds = [];
@@ -79,7 +82,7 @@ internal sealed partial class SpirvEmitter
     private void Fail(string code, string message, SourceSpan span = default)
     {
         _failed = true;
-        _d.Error(code, message, span);
+        _d.Error(code, message, span.IsKnown ? span : _span);
     }
 
     private void Unsupported(string what, SourceSpan span = default) =>
@@ -183,6 +186,11 @@ internal sealed partial class SpirvEmitter
 
         foreach (var g in declared)
         {
+            if (g.Span.IsKnown)
+            {
+                _span = g.Span;
+            }
+
             DeclareGlobal(g);
         }
 

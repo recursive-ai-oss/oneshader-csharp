@@ -35,16 +35,16 @@ internal sealed partial class MslEmitter
                 case VectorType v:
                     return v.Count == 1 ? ScalarName(v.Element) : ScalarName(v.Element) + Inv(v.Count);
                 case MatrixType m:
-                    if (!m.Element.IsFloatingPoint)
-                    {
-                        Unsupported("MSL has matrices of float and half only; the " + m + " matrix cannot be emitted. Use an array of vectors.");
-                        return "float4x4";
-                    }
-
                     if (m.Rows == 1 || m.Columns == 1)
                     {
                         int n = m.Rows * m.Columns;
                         return n == 1 ? ScalarName(m.Element) : ScalarName(m.Element) + Inv(n);
+                    }
+
+                    if (!m.Element.IsFloatingPoint)
+                    {
+                        // MSL matrices hold float and half only, so integer and bool matrices are arrays of row vectors.
+                        return "array<" + ScalarName(m.Element) + Inv(m.Columns) + ", " + Inv(m.Rows) + ">";
                     }
 
                     // An HLSL matrix of R rows by C columns is an MSL matrix of R columns of C components: m[i] is row i.
@@ -169,6 +169,10 @@ internal sealed partial class MslEmitter
 
     private static bool IsFullMatrix(HlslType t) => t is MatrixType { Rows: > 1, Columns: > 1 };
 
+    /// <summary>A matrix value from its row expressions: a constructor call for float matrices, a braced list for the array that stands in for an integer or bool matrix.</summary>
+    private string MatrixOf(MatrixType m, IEnumerable<string> rows) =>
+        m.Element.IsFloatingPoint ? T(m) + "(" + string.Join(", ", rows) + ")" : T(m) + "{" + string.Join(", ", rows) + "}";
+
     private static string Swz(int i) => i switch { 0 => "x", 1 => "y", 2 => "z", _ => "w" };
 
     // ---- constants -----------------------------------------------------------------------------------
@@ -229,13 +233,13 @@ internal sealed partial class MslEmitter
 
                 FlattenScalars(c, parts, depth);
                 return tn + "(" + string.Join(", ", parts) + ")";
-            case MatrixType:
+            case MatrixType mc:
                 foreach (var e in c.Elements)
                 {
                     parts.Add(ConstExpr(e, depth + 1));
                 }
 
-                return tn + "(" + string.Join(", ", parts) + ")";
+                return MatrixOf(mc, parts);
             case ArrayType:
                 foreach (var e in c.Elements)
                 {
@@ -500,12 +504,6 @@ internal sealed partial class MslEmitter
 
     private MemDecl MatrixMem(TypeLayout l, MatrixType m)
     {
-        if (!m.Element.IsFloatingPoint)
-        {
-            Unsupported("MSL has matrices of float and half only; the " + m + " matrix in a buffer is not supported.");
-            return new MemDecl("uint", "");
-        }
-
         bool rowMajor = l.MatrixPacking == MatrixPacking.RowMajor;
         int lines = rowMajor ? m.Rows : m.Columns;
         int lineLength = rowMajor ? m.Columns : m.Rows;
@@ -513,12 +511,6 @@ internal sealed partial class MslEmitter
         var line = PackedName(m.Element, lineLength);
         if (m.Rows == 1 || m.Columns == 1)
         {
-            bool contiguous = m.Rows == 1 ? rowMajor : !rowMajor;
-            if (!contiguous && m.Rows * m.Columns > 1)
-            {
-                Unsupported("A " + m + " matrix stored " + (rowMajor ? "row_major" : "column_major") + " in a buffer is not contiguous and is not supported; use the other packing or a vector.");
-            }
-
             return new MemDecl(PackedName(m.Element, m.Rows * m.Columns), "");
         }
 

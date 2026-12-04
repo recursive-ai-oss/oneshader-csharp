@@ -206,10 +206,8 @@ public static class ReflectionFormat
             throw new ArgumentException("reflected type is nested too deeply");
         }
 
-        Line(
-            sb,
-            depth,
-            "type",
+        var typeAttrs = new List<(string Key, string Value)>
+        {
             ("kind", t.Kind.ToString()),
             ("scalar", t.Scalar.ToString()),
             ("rows", N(t.Rows)),
@@ -220,7 +218,14 @@ public static class ReflectionFormat
             ("length", N(t.ArrayLength)),
             ("stride", N(t.ArrayStride)),
             ("mstride", N(t.MatrixStride)),
-            ("packing", t.Packing.ToString()));
+            ("packing", t.Packing.ToString()),
+        };
+        if (t.ElementBytes != 0)
+        {
+            typeAttrs.Add(("ebytes", N(t.ElementBytes)));
+        }
+
+        Line(sb, depth, "type", typeAttrs.ToArray());
         if (t.Element is not null)
         {
             Line(sb, depth + 1, "element");
@@ -528,6 +533,7 @@ public static class ReflectionFormat
                 ArrayStride = U(n, "stride"),
                 MatrixStride = U(n, "mstride"),
                 Packing = Enm<MatrixPacking>(n, Str(n, "packing")),
+                ElementBytes = n.Attrs.TryGetValue("ebytes", out var ebytes) ? ParseUInt(n, ebytes) : 0,
                 Element = element,
                 Members = members,
             };

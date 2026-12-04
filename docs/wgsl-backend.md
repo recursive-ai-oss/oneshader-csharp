@@ -23,7 +23,9 @@ Code is in `src/OneShader/Wgsl/`; naga validates every corpus entry point (`test
   memory (naga rejects it). Unsigned and group-shared min/max use `atomicMin`/`atomicMax` directly.
   `WgslLayoutTests` checks the word indices of every scalar, vector and matrix in every corpus buffer against the reflected offsets.
 - **Matrices are transposed**, as in SPIR-V: HLSL `floatRxC` is `matRxC<f32>` (R columns of C components), `m[i]` is row i, and
-  every `mul` swaps its operands. Matrix products with one-row or one-column matrices are not supported.
+  every `mul` swaps its operands. Matrix products with one-row or one-column matrices are not supported. Matrices with one row or one column
+  are `f32` scalars and vectors. WGSL matrices hold floats only, so integer and bool matrices are `array<vecC<T>, R>` (an array of rows); `mul`,
+  `transpose` and arithmetic on them are written out row by row.
 - **Bindings:** `@group(set) @binding(binding)`, equal to the Vulkan set and binding.
 - **Stage I/O:** inputs and outputs are module-level private variables copied from the entry parameters and into the return
   struct. Arrays and matrices are split one location per element or row. Integer fragment inputs and vertex outputs are `flat`.

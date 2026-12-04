@@ -17,6 +17,7 @@ internal sealed class TypeNode
     public uint ArrayLength;
     public uint ArrayStride;
     public uint MatrixStride;
+    public uint ElementBytes;
     public string Packing = "";
     public TypeNode? Element;
     public List<MemberNode> Members = new List<MemberNode>();
@@ -534,6 +535,7 @@ internal sealed class ShaderFile
             ArrayLength = U(r, "length"),
             ArrayStride = U(r, "stride"),
             MatrixStride = U(r, "mstride"),
+            ElementBytes = r.Attrs.TryGetValue("ebytes", out var ebytes) ? Num(r, ebytes) : 0,
             Packing = Str(r, "packing"),
         };
         while (pos < recs.Count && recs[pos].Depth > r.Depth)

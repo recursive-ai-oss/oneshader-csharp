@@ -60,6 +60,11 @@ internal sealed partial class MslEmitter
 
     private void EmitInstruction(Instruction i)
     {
+        if (i.Span.IsKnown)
+        {
+            _span = i.Span;
+        }
+
         if (i.Op is not (Opcode.Alloca or Opcode.Phi or Opcode.AccessChain))
         {
             Mark(i.Span);
@@ -192,7 +197,26 @@ internal sealed partial class MslEmitter
                 EmitMatMul(i);
                 break;
             case Opcode.Transpose:
-                if (IsFullMatrix(i.Type) && IsFullMatrix(o[0].Type))
+                if (IsFullMatrix(i.Type) && IsFullMatrix(o[0].Type) && !((MatrixType)i.Type).Element.IsFloatingPoint)
+                {
+                    // No transpose() for the array that stands in for an integer matrix: build the rows from elements.
+                    var src = (MatrixType)o[0].Type;
+                    string a = Atom(V(o[0]), src);
+                    var rows = new List<string>();
+                    for (int c = 0; c < src.Columns; c++)
+                    {
+                        var comps = new List<string>();
+                        for (int r = 0; r < src.Rows; r++)
+                        {
+                            comps.Add(a + "[" + Inv(r) + "][" + Inv(c) + "]");
+                        }
+
+                        rows.Add(ScalarName(src.Element) + Inv(src.Rows) + "(" + string.Join(", ", comps) + ")");
+                    }
+
+                    Define(i, MatrixOf((MatrixType)i.Type, rows));
+                }
+                else if (IsFullMatrix(i.Type) && IsFullMatrix(o[0].Type))
                 {
                     Define(i, "transpose(" + V(o[0]) + ")");
                 }
@@ -259,7 +283,7 @@ internal sealed partial class MslEmitter
         string sym = i.Op switch { Opcode.Add => "+", Opcode.Sub => "-", Opcode.Mul => "*", Opcode.Div => "/", _ => "%" };
         if (i.Type is MatrixType m && IsFullMatrix(m))
         {
-            if (i.Op is Opcode.Add or Opcode.Sub)
+            if (i.Op is Opcode.Add or Opcode.Sub && m.Element.IsFloatingPoint)
             {
                 Define(i, a + " " + sym + " " + b);
                 return;
@@ -271,10 +295,10 @@ internal sealed partial class MslEmitter
             var rows = new List<string>();
             for (int r = 0; r < m.Rows; r++)
             {
-                rows.Add(i.Op == Opcode.Rem ? "fmod(" + a + "[" + Inv(r) + "], " + b + "[" + Inv(r) + "])" : a + "[" + Inv(r) + "] " + sym + " " + b + "[" + Inv(r) + "]");
+                rows.Add(i.Op == Opcode.Rem && m.Element.IsFloatingPoint ? "fmod(" + a + "[" + Inv(r) + "], " + b + "[" + Inv(r) + "])" : a + "[" + Inv(r) + "] " + sym + " " + b + "[" + Inv(r) + "]");
             }
 
-            Define(i, T(m) + "(" + string.Join(", ", rows) + ")");
+            Define(i, MatrixOf(m, rows));
             return;
         }
 
@@ -310,7 +334,7 @@ internal sealed partial class MslEmitter
                 rows.Add("-" + a + "[" + Inv(r) + "]");
             }
 
-            Define(i, T(m) + "(" + string.Join(", ", rows) + ")");
+            Define(i, MatrixOf(m, rows));
             return;
         }
 
@@ -390,7 +414,7 @@ internal sealed partial class MslEmitter
                 rows.Add(ScalarName(ts) + Inv(fm.Columns) + "(" + a + "[" + Inv(r) + "])");
             }
 
-            return T(to) + "(" + string.Join(", ", rows) + ")";
+            return MatrixOf(tm, rows);
         }
 
         int fc = Comp(from);
@@ -433,11 +457,11 @@ internal sealed partial class MslEmitter
                         rows.Add(ScalarName(m.Element) + Inv(m.Columns) + "(" + string.Join(", ", ops.GetRange(r * m.Columns, m.Columns)) + ")");
                     }
 
-                    Define(i, T(m) + "(" + string.Join(", ", rows) + ")");
+                    Define(i, MatrixOf(m, rows));
                 }
                 else
                 {
-                    Define(i, T(m) + "(" + string.Join(", ", ops) + ")");
+                    Define(i, MatrixOf(m, ops));
                 }
 
                 return;
@@ -486,7 +510,7 @@ internal sealed partial class MslEmitter
                     else if (m.Columns == 1)
                     {
                         e += "." + Swz(ix);
-                        cur = m.Element;
+                        cur = HlslType.Vector(m.Element, 1);
                     }
                     else
                     {
@@ -555,6 +579,12 @@ internal sealed partial class MslEmitter
         string b = V(i.Operands[1]);
         bool aMat = IsFullMatrix(at);
         bool bMat = IsFullMatrix(bt);
+        if (at is MatrixType { Element.IsFloatingPoint: false } || bt is MatrixType { Element.IsFloatingPoint: false })
+        {
+            EmitIntegerMatMul(i, at, bt, aMat, bMat);
+            return;
+        }
+
         // HLSL matrices map transposed (one MSL column per HLSL row), so every product swaps its operands.
         if (aMat && bMat || at is VectorType && bMat || aMat && bt is VectorType)
         {
@@ -569,6 +599,77 @@ internal sealed partial class MslEmitter
             Unsupported("This matrix product involves a single-row or single-column matrix; use vectors or float2x2 and larger.", i.Span);
             Define(i, T(i.Type) + "()");
         }
+    }
+
+    /// <summary>MSL's * works on float matrices only; a product with an integer matrix is written out per row.</summary>
+    private void EmitIntegerMatMul(Instruction i, HlslType at, HlslType bt, bool aMat, bool bMat)
+    {
+        string a = Atom(V(i.Operands[0]), at);
+        string b = Atom(V(i.Operands[1]), bt);
+        var el = at.ScalarElement ?? ScalarType.Int;
+        if (el.ScalarKind == ScalarKind.Bool || (!aMat && at is not VectorType) || (!bMat && bt is not VectorType))
+        {
+            Unsupported("This matrix product involves a single-row or single-column matrix or a bool matrix; use vectors, or int matrices of 2x2 and larger.", i.Span);
+            Define(i, T(i.Type) + "()");
+            return;
+        }
+
+        if (aMat && bt is VectorType)
+        {
+            var am = (MatrixType)at;
+            var comps = new List<string>();
+            for (int r = 0; r < am.Rows; r++)
+            {
+                comps.Add(IntegerDot(a + "[" + Inv(r) + "]", b, am.Columns));
+            }
+
+            Define(i, ScalarName(el) + Inv(am.Rows) + "(" + string.Join(", ", comps) + ")");
+            return;
+        }
+
+        if (at is VectorType av && bMat)
+        {
+            Define(i, WeightedRows(a, av.Count, b));
+            return;
+        }
+
+        if (aMat && bMat)
+        {
+            var am = (MatrixType)at;
+            var rows = new List<string>();
+            for (int r = 0; r < am.Rows; r++)
+            {
+                rows.Add(WeightedRows(a + "[" + Inv(r) + "]", am.Columns, b));
+            }
+
+            Define(i, MatrixOf((MatrixType)i.Type, rows));
+            return;
+        }
+
+        Define(i, IntegerDot(a, b, ((VectorType)at).Count));
+    }
+
+    /// <summary>MSL's dot() takes floating-point vectors only.</summary>
+    private static string IntegerDot(string a, string b, int count)
+    {
+        var terms = new List<string>();
+        for (int k = 0; k < count; k++)
+        {
+            terms.Add(a + "[" + Inv(k) + "] * " + b + "[" + Inv(k) + "]");
+        }
+
+        return "(" + string.Join(" + ", terms) + ")";
+    }
+
+    private static string WeightedRows(string weights, int count, string matrix)
+    {
+        var terms = new List<string>();
+        for (int k = 0; k < count; k++)
+        {
+            terms.Add(weights + "[" + Inv(k) + "] * " + matrix + "[" + Inv(k) + "]");
+        }
+
+        return "(" + string.Join(" + ", terms) + ")";
     }
 
     // ---- calls ----------------------------------------------------------------------------------------------

@@ -55,7 +55,9 @@ entry name="VSMain" stage=Vertex workgroup=0,0,0 stride=32
 - `type`: `kind` is `Scalar`, `Vector`, `Matrix`, `Array` or `Struct`. `rows` is the vector component
   count or matrix rows; `cols` matrix columns; `size`, `align` in bytes; `length`/`stride` for
   arrays (length 0 = unsized); `mstride`/`packing` for matrices (the stride is between stored
-  columns for `ColumnMajor`, rows for `RowMajor`). An `Array` has one `element` child holding a
+  columns for `ColumnMajor`, rows for `RowMajor`; a matrix with one row or one column is a scalar or vector in memory, so its
+  stride is the stored line's own size, with no padding); `ebytes` (written only when non-zero) is the bytes one matrix element
+  takes when that is not 4 (2 for 16-bit types, 8 for 64-bit types). An `Array` has one `element` child holding a
   `type`; a `Struct` has `member` children (`name`, `offset`) each holding one `type`.
 - `entry`: `workgroup` is `x,y,z` (zeros unless compute); `stride` the interleaved vertex size
   (vertex stage only). `input`/`output` are stage variables; `location=-` means built-in; `format` is a

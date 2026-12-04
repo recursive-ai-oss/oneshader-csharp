@@ -274,7 +274,25 @@ internal sealed partial class WgslEmitter
                 EmitMatMul(i);
                 break;
             case Opcode.Transpose:
-                if (i.Type is MatrixType tm && !Degenerate(tm) && i.Operands[0].Type is MatrixType sm && !Degenerate(sm))
+                if (i.Type is MatrixType { Element.IsFloatingPoint: false } itm && i.Operands[0].Type is MatrixType { Rows: > 1, Columns: > 1 } ism)
+                {
+                    // Integer matrices are arrays of rows, which have no transpose(): build the rows from elements.
+                    string src = Simple(Val(i.Operands[0]));
+                    var rows = new string[ism.Columns];
+                    for (int c = 0; c < rows.Length; c++)
+                    {
+                        var comps = new string[ism.Rows];
+                        for (int r = 0; r < comps.Length; r++)
+                        {
+                            comps[r] = src + "[" + Inv(r) + "][" + Inv(c) + "]";
+                        }
+
+                        rows[c] = "vec" + Inv(ism.Rows) + "<" + ScalarName(ism.Element) + ">(" + string.Join(", ", comps) + ")";
+                    }
+
+                    Define(i, TypeName(itm) + "(" + string.Join(", ", rows) + ")");
+                }
+                else if (i.Type is MatrixType tm && !Degenerate(tm) && i.Operands[0].Type is MatrixType sm && !Degenerate(sm))
                 {
                     Define(i, "transpose(" + Val(i.Operands[0]) + ")");
                 }
@@ -382,7 +400,7 @@ internal sealed partial class WgslEmitter
         }
 
         string b = Val(divisor);
-        if (i.Type is MatrixType m && !Degenerate(m) && i.Op is not (Opcode.Add or Opcode.Sub))
+        if (i.Type is MatrixType m && !Degenerate(m) && (i.Op is not (Opcode.Add or Opcode.Sub) || !m.Element.IsFloatingPoint))
         {
             // WGSL's * on matrices is the matrix product and / and % do not exist for them, so work column by column.
             a = Simple(a);
@@ -670,6 +688,12 @@ internal sealed partial class WgslEmitter
         string eb = Val(i.Operands[1]);
         bool aMat = a is MatrixType am && !Degenerate(am);
         bool bMat = b is MatrixType bm && !Degenerate(bm);
+        if (a is MatrixType { Element.IsFloatingPoint: false } || b is MatrixType { Element.IsFloatingPoint: false })
+        {
+            EmitIntegerMatMul(i, a, b, aMat, bMat);
+            return;
+        }
+
         // An HLSL row is a WGSL column, so every product swaps its operands (docs/wgsl-backend.md).
         if ((aMat && bMat) || (a is VectorType && bMat) || (aMat && b is VectorType))
         {
@@ -683,6 +707,64 @@ internal sealed partial class WgslEmitter
         {
             Unsupported("This matrix product involves a single-row or single-column matrix; use vectors or float2x2 and larger.", i.Span);
         }
+    }
+
+    /// <summary>WGSL's * works on float matrices only; a product with an integer matrix is written out per row.</summary>
+    private void EmitIntegerMatMul(Instruction i, HlslType a, HlslType b, bool aMat, bool bMat)
+    {
+        string ea = Simple(Val(i.Operands[0]));
+        string eb = Simple(Val(i.Operands[1]));
+        var el = a.ScalarElement ?? ScalarType.Int;
+        if (el.ScalarKind == ScalarKind.Bool || (!aMat && a is not VectorType) || (!bMat && b is not VectorType))
+        {
+            Unsupported("This matrix product involves a single-row or single-column matrix or a bool matrix; use vectors, or int matrices of 2x2 and larger.", i.Span);
+            return;
+        }
+
+        if (aMat && b is VectorType)
+        {
+            var am = (MatrixType)a;
+            var comps = new string[am.Rows];
+            for (int r = 0; r < comps.Length; r++)
+            {
+                comps[r] = "dot(" + ea + "[" + Inv(r) + "], " + eb + ")";
+            }
+
+            Define(i, "vec" + Inv(am.Rows) + "<" + ScalarName(el) + ">(" + string.Join(", ", comps) + ")");
+            return;
+        }
+
+        if (a is VectorType av && bMat)
+        {
+            Define(i, IntegerWeightedRows(ea, av.Count, eb));
+            return;
+        }
+
+        if (aMat && bMat)
+        {
+            var am = (MatrixType)a;
+            var rows = new string[am.Rows];
+            for (int r = 0; r < rows.Length; r++)
+            {
+                rows[r] = IntegerWeightedRows(ea + "[" + Inv(r) + "]", am.Columns, eb);
+            }
+
+            Define(i, TypeName(i.Type) + "(" + string.Join(", ", rows) + ")");
+            return;
+        }
+
+        Define(i, "dot(" + ea + ", " + eb + ")");
+    }
+
+    private static string IntegerWeightedRows(string weights, int count, string matrix)
+    {
+        var terms = new string[count];
+        for (int k = 0; k < count; k++)
+        {
+            terms[k] = weights + "[" + Inv(k) + "] * " + matrix + "[" + Inv(k) + "]";
+        }
+
+        return "(" + string.Join(" + ", terms) + ")";
     }
 
     private void EmitOuterProduct(Instruction i)

@@ -59,16 +59,17 @@ internal sealed partial class SpirvEmitter
 
             case MatrixType m:
             {
-                if (m.Element.ScalarKind == ScalarKind.Bool)
-                {
-                    Unsupported("Matrices of bool cannot be represented in SPIR-V; use an int or float matrix.");
-                }
-
                 uint e = TypeId(m.Element);
                 if (m.Rows == 1 || m.Columns == 1)
                 {
                     int n = m.Rows * m.Columns;
                     return n == 1 ? e : VectorOf(e, n);
+                }
+
+                if (!m.Element.IsFloatingPoint)
+                {
+                    // OpTypeMatrix holds floats only, so integer and bool matrices are arrays of row vectors.
+                    return TypeId(HlslType.Array(HlslType.Vector(m.Element, m.Columns), m.Rows));
                 }
 
                 // HLSL matrices map transposed: one SPIR-V column per HLSL row, so rows extract as columns.
@@ -490,6 +491,19 @@ internal sealed partial class SpirvEmitter
             return TypeId(ScalarType.UInt);
         }
 
+        if (l.Type is MatrixType { Rows: > 1, Columns: > 1 } im && !im.Element.IsFloatingPoint)
+        {
+            // Integer matrices are arrays of row vectors (see CreateType); in a buffer the rows sit one matrix stride apart.
+            var rowType = HlslType.Vector(im.Element, im.Columns);
+            int rowBytes = im.Columns * im.Element.StorageBytes(_m.LayoutOptions.Enable16BitTypes);
+            l = new TypeLayout(HlslType.Array(rowType, im.Rows), l.Size, l.Alignment)
+            {
+                ArrayStride = l.MatrixStride,
+                ArrayLength = im.Rows,
+                Element = new TypeLayout(rowType, rowBytes, rowBytes),
+            };
+        }
+
         _depth++;
         try
         {
@@ -634,13 +648,6 @@ internal sealed partial class SpirvEmitter
 
         if (IsDegenerateMatrix(m))
         {
-            bool contiguous = m.Rows == 1 ? l.MatrixPacking == MatrixPacking.RowMajor : l.MatrixPacking == MatrixPacking.ColumnMajor;
-            if (!contiguous && m.Rows * m.Columns > 1)
-            {
-                Unsupported("A " + m + " matrix stored " + (l.MatrixPacking == MatrixPacking.RowMajor ? "row_major" : "column_major") +
-                    " in a buffer is not contiguous and is not supported; use the other packing or a vector.");
-            }
-
             return;
         }
 

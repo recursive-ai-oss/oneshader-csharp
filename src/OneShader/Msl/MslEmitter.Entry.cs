@@ -374,6 +374,11 @@ internal sealed partial class MslEmitter
         var heapParam = new Dictionary<DescriptorHeaps, (Res Owner, string Name)>();
         foreach (var g in _needed[f])
         {
+            if (g.Span.IsKnown)
+            {
+                _span = g.Span;
+            }
+
             if (g.GlobalKind == GlobalKind.Resource && _res.TryGetValue(g, out var r))
             {
                 if (r.Bindless && g.DescriptorHeap != DescriptorHeaps.None)

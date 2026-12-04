@@ -169,6 +169,11 @@ internal sealed partial class MslEmitter
 
         foreach (var g in _needed[_ep.Function])
         {
+            if (g.Span.IsKnown)
+            {
+                _span = g.Span;
+            }
+
             if (!_res.TryGetValue(g, out var r))
             {
                 continue;
@@ -721,7 +726,7 @@ internal sealed partial class MslEmitter
 
                 if (m.Columns == 1)
                 {
-                    return new Place { Kind = PlaceKind.Reg, Expr = c is { } cj && cj is >= 0 and < 4 ? p.Expr + "." + Swz(cj) : p.Expr + "[" + IndexText(index) + "]", Type = m.Element, Space = p.Space };
+                    return new Place { Kind = PlaceKind.Reg, Expr = c is { } cj && cj is >= 0 and < 4 ? p.Expr + "." + Swz(cj) : p.Expr + "[" + IndexText(index) + "]", Type = HlslType.Vector(m.Element, 1), Space = p.Space };
                 }
 
                 return new Place { Kind = PlaceKind.Reg, Expr = p.Expr + "[" + IndexText(index) + "]", Type = HlslType.Vector(m.Element, m.Columns), Space = p.Space };
@@ -783,7 +788,9 @@ internal sealed partial class MslEmitter
                 return new Place { Kind = PlaceKind.Mem, Expr = p.Expr, Type = HlslType.Vector(m.Element, m.Columns), Layout = new TypeLayout(HlslType.Vector(m.Element, m.Columns), n * s, s), Space = p.Space, Resource = p.Resource };
             }
 
-            return new Place { Kind = PlaceKind.Mem, Expr = n == 1 ? p.Expr : p.Expr + "[" + IndexText(index) + "]", Type = m.Element, Layout = new TypeLayout(m.Element, s, s), Space = p.Space, Resource = p.Resource };
+            // Row i of a one-column matrix is a one-component vector; indexing it again reaches the element.
+            var cell = HlslType.Vector(m.Element, 1);
+            return new Place { Kind = PlaceKind.Mem, Expr = n == 1 ? p.Expr : p.Expr + "[" + IndexText(index) + "]", Type = cell, Layout = new TypeLayout(cell, s, s), Space = p.Space, Resource = p.Resource };
         }
 
         var rowType = HlslType.Vector(m.Element, m.Columns);
@@ -895,7 +902,7 @@ internal sealed partial class MslEmitter
 
         if (rowMajor)
         {
-            return T(m) + "(" + string.Join(", ", parts) + ")";
+            return MatrixOf(m, parts);
         }
 
         // Column-major storage: the stored lines are columns, so build the C-column matrix and transpose it into R rows.
