@@ -704,6 +704,9 @@ public sealed class Declarator(SourceSpan span, Identifier name, IReadOnlyList<E
     /// <summary>The initializer after <c>=</c>, or null.</summary>
     public Expression? Initializer { get; } = initializer;
 
+    /// <summary>Where an effect-style <c>{ ... }</c> state block after the name starts, or null.</summary>
+    public SourceSpan? StateBlock { get; set; }
+
     /// <summary>The declared type including array dimensions; set by semantic analysis.</summary>
     public HlslType? Type { get; set; }
 

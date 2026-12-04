@@ -95,6 +95,9 @@ public static class SemanticCodes
     /// <summary>A 16-bit scalar type was used without enabling 16-bit types.</summary>
     public const string SixteenBitTypesOff = "OSH0360";
 
+    /// <summary>An effect-style state block after a sampler declaration is ignored.</summary>
+    public const string IgnoredStateBlock = "OSH0368";
+
     /// <summary>A double argument is narrowed to float because the intrinsic only exists for float.</summary>
     public const string DoubleNarrowed = "OSH0361";
 
@@ -350,6 +353,11 @@ internal sealed class FunctionSymbol : Symbol
     public SourceSpan? GroupSyncSpan { get; set; }
 
     public string GroupSyncName { get; set; } = "";
+
+    /// <summary>Where the function discards the pixel (<c>discard</c> or <c>clip</c>), for the stage check.</summary>
+    public SourceSpan? DiscardSpan { get; set; }
+
+    public string DiscardName { get; set; } = "discard";
 }
 
 /// <summary>A function template: instantiated by the call that names it.</summary>

@@ -291,8 +291,15 @@ internal sealed partial class Checker
 
         var members = new List<KeyValuePair<string, long>>();
         long next = 0;
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in e.Members)
         {
+            if (!seenNames.Add(m.Name.Text))
+            {
+                Err(SemanticCodes.Redefinition, "The enumerator '" + m.Name.Text + "' is already declared in this enum. Rename or remove one of them.", m.Name.Span);
+                continue;
+            }
+
             if (m.Value is not null)
             {
                 var ct = CheckExpr(m.Value);
@@ -628,7 +635,14 @@ internal sealed partial class Checker
                 }
                 else if (a is PackOffsetAnnotation po)
                 {
-                    offset = (int)po.ByteOffset;
+                    if (scope is null)
+                    {
+                        offset = (int)po.ByteOffset;
+                    }
+                    else
+                    {
+                        Err(SemanticCodes.BadLayout, "packoffset is only allowed on the members of a cbuffer; remove it from the struct member '" + d.Name.Text + "'.", po.Span);
+                    }
                 }
                 else if (a is RegisterAnnotation ra)
                 {
@@ -989,6 +1003,18 @@ internal sealed partial class Checker
         var baseType = ResolveType(v.Type);
         foreach (var d in v.Declarators)
         {
+            if (d.StateBlock is { } block)
+            {
+                if (baseType is SamplerType)
+                {
+                    Warn(SemanticCodes.IgnoredStateBlock, "The state block on the sampler '" + d.Name.Text + "' has no effect and is ignored: the host sets sampler state. Remove the block.", block);
+                }
+                else
+                {
+                    Err(SemanticCodes.BadVariable, "A '{ ... }' state block is only accepted after a sampler declaration, not after '" + d.Name.Text + "'. Remove it.", block);
+                }
+            }
+
             bool unsizedOk = d.Initializer is not null || IsResourceLike(baseType);
             var type = ApplyDims(baseType, d.ArrayDimensions, unsizedOk, d.Span);
             if (d.Initializer is InitializerListExpression il && type is ArrayType { Length: 0 } ua)
@@ -1406,7 +1432,7 @@ internal sealed partial class Checker
             {
                 if (a is PackOffsetAnnotation po)
                 {
-                    offset = (int)po.ByteOffset;
+                    Err(SemanticCodes.BadLayout, "packoffset is only allowed on the members of a cbuffer; move '" + u.Name + "' into a cbuffer or remove the packoffset.", po.Span);
                 }
             }
 
