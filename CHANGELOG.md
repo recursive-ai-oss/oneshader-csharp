@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Added: `[[vk::builtin("PointSize")]]` on a vertex output (or an `out` parameter), as DXC accepts it. SPIR-V emits the `PointSize` built-in, MSL a `[[point_size]]` member, and WGSL, which has no point size, leaves it out of the output struct. Reflection reports it as built-in `PointSize`, not as a location. Other `vk::builtin` names still give OSH0350, now naming what is supported.
 - Docs: the WGSL page no longer lists integer and bool matrices as unsupported (they compile since 1.7.2); the README known issue for signed `%` with a negative operand also names NVIDIA driver 620.73.04; the tool README says it runs on .NET 10 or any later runtime.
 ## [1.7.2]
 

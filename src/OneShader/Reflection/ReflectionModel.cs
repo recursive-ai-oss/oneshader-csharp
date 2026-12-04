@@ -85,6 +85,9 @@ public enum BuiltIn
 
     /// <summary>The number of lanes in the subgroup (<c>WaveGetLaneCount</c>). Never a shader's own stage variable.</summary>
     SubgroupSize,
+
+    /// <summary>The vertex output written with <c>[[vk::builtin("PointSize")]]</c>. WGSL has no point size, so that target leaves it out.</summary>
+    PointSize,
 }
 
 /// <summary>

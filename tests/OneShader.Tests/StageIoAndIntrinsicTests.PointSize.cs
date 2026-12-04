@@ -1,0 +1,70 @@
+using System;
+using System.Linq;
+using OneShader.Reflection;
+using Xunit;
+
+namespace OneShader.Tests;
+
+// [[vk::builtin("PointSize")]] on a vertex output.
+public sealed partial class StageIoAndIntrinsicTests
+{
+    private const string PointSizeShader = """
+        struct VO { float4 pos : SV_Position; [[vk::builtin("PointSize")]] float ps : PSIZE; float2 uv : TEXCOORD0; };
+        [shader("vertex")] VO VSMain(float4 p : POSITION, float2 uv : TEXCOORD0) { VO o; o.pos = p; o.ps = 4.0; o.uv = uv; return o; }
+        """;
+
+    [Fact]
+    public void PointSizeOutputIsTheBuiltInWithDxcsDeclarations()
+    {
+        byte[] vs = Valid(PointSizeShader, "VSMain", ShaderStage.Vertex);
+        string dis = Disassemble(vs);
+        var decorations = InterfaceDecorations(dis);
+        Assert.Contains("BuiltIn PointSize", decorations);
+        Assert.Contains("BuiltIn Position", decorations);
+        Assert.Equal(["Location 0", "Location 0", "Location 1"], decorations.Where(d => d.StartsWith("Location", StringComparison.Ordinal)).ToArray());
+
+        // DXC declares no capability beyond Shader for it, and gives the TEXCOORD0 output location 0.
+        string dxc = DxcDisassemble(PointSizeShader, "VSMain", "vs_6_0");
+        Assert.Contains("BuiltIn PointSize", dxc, StringComparison.Ordinal);
+        Assert.Equal(dxc.Split('\n').Where(l => l.Contains("OpCapability", StringComparison.Ordinal)).Select(l => l.Trim()), dis.Split('\n').Where(l => l.Contains("OpCapability", StringComparison.Ordinal)).Select(l => l.Trim()));
+    }
+
+    [Fact]
+    public void PointSizeIsABuiltInInReflectionAndTakesNoLocation()
+    {
+        var r = ShaderCompiler.Compile(PointSizeShader, "t.hlsl", new CompileOptions { Targets = [CompileTarget.SpirV, CompileTarget.Msl, CompileTarget.Wgsl] }, TestContext.Current.CancellationToken);
+        Assert.True(r.Success, string.Join("\n", r.Diagnostics));
+        var outs = r.Reflection!.EntryPoints.Single().Outputs;
+        Assert.Equal(BuiltIn.PointSize, outs.Single(o => o.Name == "ps").BuiltIn);
+        Assert.Equal(0u, outs.Single(o => o.Name == "uv").Location);
+    }
+
+    [Fact]
+    public void PointSizeIsPointSizeInMslAndLeftOutOfWgsl()
+    {
+        var r = ShaderCompiler.Compile(PointSizeShader, "t.hlsl", new CompileOptions { Targets = [CompileTarget.Msl, CompileTarget.Wgsl] }, TestContext.Current.CancellationToken);
+        Assert.True(r.Success, string.Join("\n", r.Diagnostics));
+        string msl = r.Blobs.Single(b => b.Target == CompileTarget.Msl).AsText();
+        Assert.Contains("float ps [[point_size]];", msl, StringComparison.Ordinal);
+        Assert.Contains("user(locn0)", msl, StringComparison.Ordinal);
+        string wgsl = r.Blobs.Single(b => b.Target == CompileTarget.Wgsl).AsText();
+        Assert.Contains("@builtin(position)", wgsl, StringComparison.Ordinal);
+        Assert.Contains("@location(0)", wgsl, StringComparison.Ordinal);
+        // The output struct has no member for it (the body still writes a private scratch variable).
+        string outputStruct = wgsl.Substring(0, wgsl.IndexOf('}', StringComparison.Ordinal));
+        Assert.DoesNotContain("ps", outputStruct, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnsupportedBuiltInNamesAndPixelInputsAreDiagnosed()
+    {
+        var r = Compile("struct VO { float4 pos : SV_Position; [[vk::builtin(\"BaseVertex\")]] float ps : PSIZE; };\nVO VSMain() { VO o; o.pos = 0; o.ps = 1; return o; }\n", "VSMain", ShaderStage.Vertex);
+        var d = Assert.Single(r.Diagnostics, x => x.Code == "OSH0350");
+        Assert.Equal(("t.hlsl", 1, 39), (d.Span.Path, d.Span.Line, d.Span.Column));
+        Assert.Contains("only \"PointSize\" is", d.Message, StringComparison.Ordinal);
+
+        var p = Compile("struct PI { float4 pos : SV_Position; [[vk::builtin(\"PointSize\")]] float ps : PSIZE; };\nfloat4 PSMain(PI i) : SV_Target { return i.ps; }\n", "PSMain", ShaderStage.Pixel);
+        var e = Assert.Single(p.Diagnostics, x => x.Code == "OSH0321");
+        Assert.Equal(1, e.Span.Line);
+    }
+}

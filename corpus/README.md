@@ -201,6 +201,7 @@ for `expect-error` probes, a diagnostic). Each carries the same SPDX header and 
 | `probes/cbuffer_member_name.hlsl` | A constant buffer and one of its members share a name. |
 | `probes/clip_distance.hlsl` | SV_ClipDistance outputs with two semantic indices. |
 | `probes/clip_distance_array.hlsl` | SV_ClipDistance as an array member. |
+| `probes/point_size.hlsl` | A vertex output marked `[[vk::builtin("PointSize")]]`: the PointSize built-in, `[[point_size]]`, or left out in WGSL. |
 | `probes/cull_distance.hlsl` | An SV_CullDistance output. |
 | `probes/faceforward.hlsl` | The faceforward intrinsic. |
 | `probes/gather_cmp.hlsl` | Texture2D.GatherCmp on a depth texture. |

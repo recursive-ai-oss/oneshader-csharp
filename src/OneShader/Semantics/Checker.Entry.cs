@@ -43,6 +43,9 @@ internal sealed class InterfaceVar
 
     public int? ExplicitLocation { get; init; }
 
+    /// <summary>The name from <c>[[vk::builtin("...")]]</c>, or null.</summary>
+    public string? BuiltinName { get; init; }
+
     public GlobalVariable? Global { get; set; }
 }
 
@@ -302,15 +305,16 @@ internal sealed partial class Checker
             }
 
             int? loc = FindAttribute(pd.Attributes, "vk::location") is { } la ? IntAttributeArg(la, 0) : null;
+            string? builtin = BuiltinAttribute(pd.Attributes);
             string? fmt = FindAttribute(pd.Attributes, "oneshader::format") is { } fa ? StringAttributeArg(fa, 0) : null;
             if (p.IsIn)
             {
-                Flatten(entry, entry.Inputs, p.Type, p.Name, sem, [], i, false, InterpolationOf(p.Mods), loc, fmt, pd.Span, 0);
+                Flatten(entry, entry.Inputs, p.Type, p.Name, sem, [], i, false, InterpolationOf(p.Mods), loc, fmt, pd.Span, 0, builtin);
             }
 
             if (p.IsOut)
             {
-                Flatten(entry, entry.Outputs, p.Type, p.Name, sem, [], i, true, InterpolationOf(p.Mods), null, null, pd.Span, 0);
+                Flatten(entry, entry.Outputs, p.Type, p.Name, sem, [], i, true, InterpolationOf(p.Mods), null, null, pd.Span, 0, builtin);
             }
         }
 
@@ -340,7 +344,7 @@ internal sealed partial class Checker
     /// <summary>Explicit stage-variable locations must be below this; devices offer a few dozen.</summary>
     private const int MaxLocation = 4096;
 
-    private void Flatten(EntryInfo entry, List<InterfaceVar> into, HlslType type, string name, string? semantic, List<int> path, int paramIndex, bool isOutput, Interpolation interp, int? location, string? format, SourceSpan span, int depth)
+    private void Flatten(EntryInfo entry, List<InterfaceVar> into, HlslType type, string name, string? semantic, List<int> path, int paramIndex, bool isOutput, Interpolation interp, int? location, string? format, SourceSpan span, int depth, string? builtin = null)
     {
         if (_interfaceOverflow || type.IsError)
         {
@@ -367,7 +371,7 @@ internal sealed partial class Checker
                 var p2 = new List<int>(path) { i };
                 string n = name.Length == 0 ? f.Name : name + "." + f.Name;
                 var fspan = _fieldSpans.TryGetValue(f, out var fs) ? fs : span;
-                Flatten(entry, into, f.Type, n, f.Semantic, p2, paramIndex, isOutput, f.Interpolation != Interpolation.Default ? f.Interpolation : interp, f.Location ?? location, f.VertexFormat ?? format, fspan, depth + 1);
+                Flatten(entry, into, f.Type, n, f.Semantic, p2, paramIndex, isOutput, f.Interpolation != Interpolation.Default ? f.Interpolation : interp, f.Location ?? location, f.VertexFormat ?? format, fspan, depth + 1, f.BuiltinName ?? builtin);
             }
 
             return;
@@ -399,7 +403,7 @@ internal sealed partial class Checker
             {
                 string es = distance ? semantic : sn + (si + (uint)i).ToString(CultureInfo.InvariantCulture);
                 var p2 = new List<int>(path) { i };
-                Flatten(entry, into, arr.Element, name + "[" + i.ToString(CultureInfo.InvariantCulture) + "]", es, p2, paramIndex, isOutput, interp, location is { } l0 ? l0 + i * ElementLocations(arr.Element) : null, format, span, depth + 1);
+                Flatten(entry, into, arr.Element, name + "[" + i.ToString(CultureInfo.InvariantCulture) + "]", es, p2, paramIndex, isOutput, interp, location is { } l0 ? l0 + i * ElementLocations(arr.Element) : null, format, span, depth + 1, builtin);
             }
 
             return;
@@ -411,7 +415,7 @@ internal sealed partial class Checker
             {
                 string es = distance ? semantic : sn + (si + (uint)i).ToString(CultureInfo.InvariantCulture);
                 var p2 = new List<int>(path) { i };
-                Flatten(entry, into, HlslType.Vector(mat.Element, mat.Columns), name + "[" + i.ToString(CultureInfo.InvariantCulture) + "]", es, p2, paramIndex, isOutput, interp, location is { } l1 ? l1 + i : null, format, span, depth + 1);
+                Flatten(entry, into, HlslType.Vector(mat.Element, mat.Columns), name + "[" + i.ToString(CultureInfo.InvariantCulture) + "]", es, p2, paramIndex, isOutput, interp, location is { } l1 ? l1 + i : null, format, span, depth + 1, builtin);
             }
 
             return;
@@ -442,6 +446,7 @@ internal sealed partial class Checker
             Path = path,
             Span = span,
             ExplicitLocation = location,
+            BuiltinName = builtin,
         });
     }
 
@@ -584,7 +589,7 @@ internal sealed partial class Checker
         {
             case BuiltIn.Position or BuiltIn.FragCoord:
                 return n == 4 && e == ScalarType.Float && t is not MatrixType ? null : "a float4";
-            case BuiltIn.FragDepth:
+            case BuiltIn.FragDepth or BuiltIn.PointSize:
                 return n == 1 && e == ScalarType.Float && t is not MatrixType ? null : "a float";
             case BuiltIn.FrontFacing:
                 return n == 1 && e == ScalarType.Bool && t is not MatrixType ? null : "a bool";
@@ -603,6 +608,12 @@ internal sealed partial class Checker
         valid = true;
         targetIndex = null;
         string n = v.SemanticName;
+        if (v.BuiltinName == "PointSize")
+        {
+            valid = stage == ShaderStage.Vertex && output;
+            return BuiltIn.PointSize;
+        }
+
         if (!n.StartsWith("SV_", StringComparison.OrdinalIgnoreCase))
         {
             valid = !(stage == ShaderStage.Pixel && output) && stage != ShaderStage.Compute;

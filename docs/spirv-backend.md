@@ -46,7 +46,7 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
 - **Stage variables.** Arrays and matrices (at least 2x2) become one variable per element or row, each with its own
   location, which occupies the same locations as DXC's single array-typed variable. Clip and cull distances are the
   exception: every `SV_ClipDistance`/`SV_CullDistance` variable of an entry point is a slice of one `ClipDistance` /
-  `CullDistance` built-in array, ordered by semantic index (an array's elements in order), as DXC lays them out.
+  `CullDistance` built-in array, ordered by semantic index (an array's elements in order), as DXC lays them out. `[[vk::builtin("PointSize")]]` on a vertex output is the `PointSize` built-in (no extra capability, as in DXC's module) and takes no location.
 - **Booleans in memory.** `OpTypeBool` is not allowed in uniform or storage memory, so `bool` members of buffers are
   32-bit unsigned integers (0 or 1), converted to bool on load and back on store. A structured buffer's element stride
   is its size rounded up to its alignment (16 bytes for a `float3`).

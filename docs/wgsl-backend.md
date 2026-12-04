@@ -104,6 +104,10 @@ when WGSL is a selected target.
 to another language, so there is nothing a consumer could use; comments carrying `file:line` would make the text differ between debug and release
 builds for no tool's benefit. Source names are kept by the option `KeepNames`.
 
+## Left out
+
+`[[vk::builtin("PointSize")]]` outputs: WGSL has no point size (point primitives are one pixel), so the output struct has no member for it; the shader body still computes the value into a private variable that nothing reads. Reflection still lists it, as built-in `PointSize`.
+
 ## Not available (diagnostic OSH5202)
 
 clip and cull distances (optional WebGPU feature); `CalculateLevelOfDetail`; wave and quad intrinsics in vertex shaders (WebGPU's subgroup functions and built-ins exist only in compute and fragment shaders); resource arrays (WebGPU has no
