@@ -468,6 +468,24 @@ public sealed class PackageTests : IClassFixture<PackageFixture>
             .ToList();
 
     [Fact]
+    public void AMatrixOfSixteenBitElementsFailsTheRealBuildOnTheMemberLine()
+    {
+        string project = CopySprite("half-matrix");
+        File.WriteAllText(
+            Path.Combine(project, "Shaders", "Sprite.hlsl"),
+            "cbuffer C : register(b0)\n{\n    half2x2 M;\n};\nRWStructuredBuffer<float> Out : register(u1);\n\n[shader(\"compute\")] [numthreads(1, 1, 1)]\nvoid CSMain(uint3 id : SV_DispatchThreadID) { Out[id.x] = M[0][0]; }\n");
+        string packages = Path.Combine(_fx.Root, "packages");
+        string a = Path.Combine(_fx.Root, "art-half-matrix");
+        var restore = PackageFixture.Run(Dotnet, ["restore", "Sprite.csproj", "--source", _fx.Feed, "-v", "quiet"], project, a, packages);
+        Assert.True(restore.Code == 0, restore.Output);
+        var bad = PackageFixture.Run(Dotnet, ["build", "Sprite.csproj", "--no-restore", "-nologo", "-p:OneShaderEnable16BitTypes=true"], project, a, packages);
+        Assert.NotEqual(0, bad.Code);
+        Assert.Contains("Sprite.hlsl", bad.Output, StringComparison.Ordinal);
+        Assert.Contains("error OSH0952: Member 'M' is a 16-bit Half matrix", bad.Output, StringComparison.Ordinal);
+        Assert.Contains("split it into vectors", bad.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AccessibilityPropertyMakesTheGeneratedClassInternalAndABadValueIsABuildError()
     {
         var (blobsPub, csPub) = BuildCopy(CopySprite("access-pub"), Path.Combine(_fx.Root, "art-access-pub"));

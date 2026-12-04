@@ -115,6 +115,13 @@ public class DegenerateMatrixTests
         Assert.True(r.Success, Describe(r));
         var members = r.Reflection!.Resources.Single(x => x.Name == "Cb").Layout!.Members!;
         Assert.Equal<uint>([0, 16], members.Select(m => m.Offset).ToArray());
+
+        // Reflection keeps the HLSL type: these are matrices (rows, columns and packing stay available for the generated
+        // C# matrix property) even though they are stored as a 4-component vector.
+        Assert.All(members, m => Assert.Equal(OneShader.Reflection.ReflectedTypeKind.Matrix, m.Type.Kind));
+        Assert.Equal<uint>([1, 4], [members[0].Type.Rows, members[0].Type.Columns]);
+        Assert.Equal<uint>([4, 1], [members[1].Type.Rows, members[1].Type.Columns]);
+        Assert.Equal<uint>(16, members[0].Type.Size);
         Validate(r);
 
         // Rowv[0] is the whole row, so the SPIR-V reads one float4 member and adds the four elements of the column.
