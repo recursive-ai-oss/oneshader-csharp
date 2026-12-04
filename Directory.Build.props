@@ -20,6 +20,10 @@
          untracked sources part of the symbols so debugging works without a package reference. -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <!-- A pack fails on an unintended breaking change against the last published version. Raise the
+         baseline after every release. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>1.7.2</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <!--
