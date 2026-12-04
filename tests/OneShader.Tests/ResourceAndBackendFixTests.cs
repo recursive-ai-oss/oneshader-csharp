@@ -220,6 +220,119 @@ public class ResourceAndBackendFixTests
         Assert.Contains("T1A.sample(", msl);
     }
 
+    [Fact]
+    public void MslOneDimensionalSampleBiasLeavesTheBiasOut()
+    {
+        const string source = """
+            Texture1D<float4> T1 : register(t0);
+            Texture2D<float4> T2 : register(t1);
+            SamplerState S : register(s2);
+            RWStructuredBuffer<float4> O : register(u3);
+            [shader("compute")] [numthreads(1, 1, 1)]
+            void CSMain()
+            {
+                O[0] = T1.SampleBias(S, 0.25f, 1.0f) + T2.SampleBias(S, float2(0.25f, 0.5f), 1.0f);
+            }
+            """;
+        string msl = Text(source, CompileTarget.Msl);
+        Assert.Contains("T1.sample(S, ", msl);
+        Assert.Equal(1, msl.Split("bias(").Length - 1); // only the 2D texture
+    }
+
+    [Fact]
+    public void AtomicsOnIntegerTexturesWithoutAFormatInferR32()
+    {
+        const string source = """
+            RWTexture1D<uint> A : register(u0);
+            RWTexture2D<uint> B : register(u1);
+            RWTexture3D<int> C : register(u2);
+            RWTexture2DArray<uint> D : register(u3);
+            [shader("compute")] [numthreads(1, 1, 1)]
+            void CSMain()
+            {
+                uint o;
+                InterlockedAdd(A[1], 1, o);
+                InterlockedCompareExchange(B[uint2(1, 2)], 1, 2, o);
+                InterlockedMax(C[uint3(1, 2, 3)], 5);
+                InterlockedOr(D[uint3(1, 2, 0)], 5);
+            }
+            """;
+        var r = Build(source, CompileTarget.SpirV);
+        Assert.True(r.Success, string.Join("\n", r.Diagnostics));
+        Validate(r, "texture atomics without a format");
+        string spv = Spv(r);
+        Assert.Contains("R32ui", spv, StringComparison.Ordinal);
+        Assert.Contains("R32i", spv, StringComparison.Ordinal);
+    }
+
+    private const string ScopeSource = """
+        RWByteAddressBuffer R : register(u0);
+        RWStructuredBuffer<uint> S : register(u1);
+        RWStructuredBuffer<float> Z : register(u2);
+        RWTexture2D<uint> T : register(u3);
+        groupshared uint G[32];
+        [shader("compute")] [numthreads(32, 1, 1)] void CSMain(uint t : SV_GroupIndex)
+        {
+            uint o;
+            R.InterlockedAnd(0, t, o);
+            InterlockedAdd(S[0], 1, o);
+            InterlockedMax(G[t], 3, o);
+            InterlockedAdd(T[uint2(t, 0)], 1, o);
+            DeviceMemoryBarrier();
+            AllMemoryBarrierWithGroupSync();
+        //COOP
+        }
+        """;
+
+    [Fact]
+    public void VulkanMemoryModelUsesQueueFamilyScopeAndGlsl450KeepsDevice()
+    {
+        const string coop = "CooperativeMatrix<float, 16, 16, MatrixUse::Accumulator> acc = CooperativeMatrix<float, 16, 16, MatrixUse::Accumulator>::Zero(); acc.Store(Z, 0, 16, MatrixLayout::RowMajor);";
+        foreach (bool optimize in new[] { true, false })
+        {
+            var opts = new CompileOptions { Targets = [CompileTarget.SpirV], Optimize = optimize };
+            var withModel = ShaderCompiler.Compile(ScopeSource.Replace("//COOP", coop), "t.hlsl", opts, Ct);
+            Assert.True(withModel.Success, string.Join("\n", withModel.Diagnostics));
+            Validate(withModel, "vulkan memory model scopes");
+            string a = Spv(withModel);
+            Assert.Contains("OpMemoryModel Logical Vulkan", a, StringComparison.Ordinal);
+            Assert.DoesNotContain("VulkanMemoryModelDeviceScope", a, StringComparison.Ordinal);
+            // Device scope is the constant %uint_1 as the scope operand of atomics and barriers.
+            Assert.DoesNotMatch(@"OpAtomic(?!Store)\w+ %\w+ %\w+ %uint_1 ", a);
+            Assert.DoesNotContain("OpMemoryBarrier %uint_1 ", a, StringComparison.Ordinal);
+            Assert.DoesNotContain("OpControlBarrier %uint_2 %uint_1 ", a, StringComparison.Ordinal);
+            Assert.Contains("OpMemoryBarrier %uint_5 ", a, StringComparison.Ordinal);
+
+            var plain = ShaderCompiler.Compile(ScopeSource.Replace("//COOP", ""), "t.hlsl", opts, Ct);
+            Assert.True(plain.Success, string.Join("\n", plain.Diagnostics));
+            Validate(plain, "glsl450 scopes");
+            string b = Spv(plain);
+            Assert.Contains("OpMemoryModel Logical GLSL450", b, StringComparison.Ordinal);
+            Assert.Contains("OpMemoryBarrier %uint_1 ", b, StringComparison.Ordinal);
+            Assert.Matches(@"OpAtomicAnd %\w+ %\w+ %uint_1 ", b);
+        }
+    }
+
+    private static string Spv(CompileResult r)
+    {
+        string? dis = Oracles.Find("spirv-dis");
+        Assert.NotNull(dis);
+        string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "osh-dis-" + Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            string f = System.IO.Path.Combine(dir, "m.spv");
+            System.IO.File.WriteAllBytes(f, r.Blobs[0].Data.ToArray());
+            var (code, output) = Oracles.Run(dis, [f], dir);
+            Assert.Equal(0, code);
+            return output;
+        }
+        finally
+        {
+            System.IO.Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private const string LoadOffsets = """
         Texture2D<float4> T : register(t0);
         Texture2DArray<float4> TA : register(t1);

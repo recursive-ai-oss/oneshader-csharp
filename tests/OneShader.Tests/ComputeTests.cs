@@ -167,7 +167,7 @@ RWByteAddressBuffer Bytes;
             Diags(Cs("InterlockedAdd(F[0], 1.0);", "RWStructuredBuffer<float> F;")));
         Assert.Equal(
             ["c.hlsl(5,16): error OSH0314: Atomics on the texture 'T' need a single-channel 32-bit integer format. Declare it with [[vk::image_format(\"r32ui\")]] (or \"r32i\" for int texels)."],
-            Diags(Cs("InterlockedAdd(T[int2(0, 0)], 1u);", "RWTexture2D<uint> T;")));
+            Diags(Cs("InterlockedAdd(T[int2(0, 0)], 1u);", "[[vk::image_format(\"rgba8\")]] RWTexture2D<uint> T;")));
         Assert.Equal(
             ["c.hlsl(5,1): error OSH0303: 'InterlockedCompareExchange' takes 4 arguments but the call passes 3. The last one receives the original value."],
             Diags(Cs("InterlockedCompareExchange(S[0], 1u, 2u);", "groupshared uint S[2];")));

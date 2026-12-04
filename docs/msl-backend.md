@@ -39,7 +39,7 @@ The same module and options always give the same text. Unsupported constructs ar
 - **Textures.** Textures used with comparison sampling become `depth*` types. Read-write textures get `read`, `write`
   or `read_write` access from their use. Array layers are split from the coordinate. Comparison samplers need their
   compare function set on the host sampler. Metal's 1D and 1D-array textures have no level-of-detail option on `sample`,
-  so `SampleLevel` on them samples the base level and the level argument is dropped (use a 2D texture of height 1 when other
+  so `SampleLevel` and `SampleBias` on them sample the base level and the level or bias argument is dropped (use a 2D texture of height 1 when other
   levels matter). `Load` with a constant texel offset adds the offset to the coordinate (the array layer is not offset).
   Typed buffers (`RWBuffer<T>`) are `texture_buffer`s: `RV[i] = v`, compound assignment, `RV[i].x = v` and `++` are a
   `read`/`write` pair, and every store to a `read_write` texture or typed buffer is followed by `fence()` so the thread
