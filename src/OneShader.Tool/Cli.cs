@@ -21,6 +21,12 @@ internal static class Cli
 
     private sealed class UsageException(string message) : Exception(message);
 
+    // Carries the path that could not be written so the message can name it.
+    private sealed class OutputException(string path, Exception inner) : Exception(null, inner)
+    {
+        public string Path { get; } = path;
+    }
+
     private sealed class Settings
     {
         public string? Input;
@@ -441,9 +447,9 @@ internal static class Cli
             stderr.WriteLine("oneshader: error: " + ex.Message);
             return UsageError;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        catch (OutputException ex)
         {
-            stderr.WriteLine("oneshader: error: cannot write an output file: " + IoFailure.Describe(ex, writing: true) + ". Check the path and permissions.");
+            stderr.WriteLine("oneshader: error: cannot write the output file '" + ex.Path + "': " + IoFailure.Describe(ex.InnerException!, writing: true) + ". Check the path and permissions.");
             return CompileFailed;
         }
 
@@ -505,13 +511,20 @@ internal static class Cli
 
     private static void WriteFile(string path, byte[] data)
     {
-        string? dir = Path.GetDirectoryName(Path.GetFullPath(path));
-        if (!string.IsNullOrEmpty(dir))
+        try
         {
-            Directory.CreateDirectory(dir);
-        }
+            string? dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
 
-        File.WriteAllBytes(path, data);
+            File.WriteAllBytes(path, data);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            throw new OutputException(path, ex);
+        }
     }
 
     private static void WriteText(Stream stream, string text)

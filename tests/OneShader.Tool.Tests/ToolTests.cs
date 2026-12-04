@@ -167,6 +167,18 @@ public sealed partial class ToolTests : IDisposable
     }
 
     [Fact]
+    public void AnUnwritableOutputNamesThePath()
+    {
+        string blocker = Path.Combine(_dir, "blocker");
+        File.WriteAllText(blocker, "x");
+        string o = Path.Combine(blocker, "out.spv");
+        var (code, _, err) = InProc("-T", "ps_6_0", "-E", "PSMain", C("2d/sprite.hlsl"), "-Fo", o);
+        Assert.Equal(1, code);
+        Assert.Contains(o, err, StringComparison.Ordinal);
+        Assert.DoesNotContain("IO_", err, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AMissingInputFileIsDescribedInWordsNotResourceKeys()
     {
         string f = Path.Combine(_dir, "nothere.hlsl");
@@ -174,6 +186,7 @@ public sealed partial class ToolTests : IDisposable
         Assert.Equal(1, code);
         Assert.Contains("OSH0003", err, StringComparison.Ordinal);
         Assert.Contains("the file does not exist", err, StringComparison.Ordinal);
+        Assert.Contains("nothere.hlsl", err, StringComparison.Ordinal);
         Assert.DoesNotContain("IO_", err, StringComparison.Ordinal);
 
         var (dcode, _, derr) = InProc(_dir);
