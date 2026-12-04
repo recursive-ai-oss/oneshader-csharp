@@ -50,9 +50,13 @@ public sealed partial class StageIoAndIntrinsicTests
         string wgsl = r.Blobs.Single(b => b.Target == CompileTarget.Wgsl).AsText();
         Assert.Contains("@builtin(position)", wgsl, StringComparison.Ordinal);
         Assert.Contains("@location(0)", wgsl, StringComparison.Ordinal);
-        // The output struct has no member for it (the body still writes a private scratch variable).
-        string outputStruct = wgsl.Substring(0, wgsl.IndexOf('}', StringComparison.Ordinal));
-        Assert.DoesNotContain("ps", outputStruct, StringComparison.Ordinal);
+        // The member is dropped completely: no output field, no variable, no store.
+        Assert.DoesNotContain("ps", wgsl, StringComparison.Ordinal);
+        Assert.DoesNotContain("4.0", wgsl, StringComparison.Ordinal);
+
+        // A value that is read back is still computed into a variable, so such a shader keeps compiling.
+        var back = ShaderCompiler.Compile(PointSizeShader.Replace("o.ps = 4.0;", "o.ps = 4.0; o.uv += o.ps;", StringComparison.Ordinal), "t.hlsl", new CompileOptions { Targets = [CompileTarget.Wgsl], Optimize = false }, TestContext.Current.CancellationToken);
+        Assert.True(back.Success, string.Join("\n", back.Diagnostics));
     }
 
     [Fact]

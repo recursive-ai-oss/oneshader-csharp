@@ -106,7 +106,7 @@ builds for no tool's benefit. Source names are kept by the option `KeepNames`.
 
 ## Left out
 
-`[[vk::builtin("PointSize")]]` outputs: WGSL has no point size (point primitives are one pixel), so the output struct has no member for it; the shader body still computes the value into a private variable that nothing reads. Reflection still lists it, as built-in `PointSize`.
+`[[vk::builtin("PointSize")]]` outputs: WGSL has no point size (point primitives are one pixel), so the output struct has no member for it; the variable and its stores are not emitted either (a value the shader reads back is kept in a private variable). Reflection still lists it, as built-in `PointSize`.
 
 ## Not available (diagnostic OSH5202)
 
