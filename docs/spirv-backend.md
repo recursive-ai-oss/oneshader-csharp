@@ -17,7 +17,7 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
   **Integer and bool matrices** have no SPIR-V matrix type either (`OpTypeMatrix` holds floats): they are arrays of row vectors, as DXC emits
   them. In a buffer an integer matrix must be `row_major` (rows are the array elements, one matrix stride apart); DXC refuses the column-major form
   too, and a bool matrix cannot be stored in a buffer at all (both are error OSH0332 on the declaration). `mul`, `transpose` and arithmetic on them
-  are written out row by row.
+  are written out row by row. The rows carry an `ArrayStride` but no `MatrixStride` or `RowMajor`/`ColMajor`, which SPIR-V allows on matrix types only.
 - **Buffer layout** types (offset-decorated structs, strided arrays) are separate SPIR-V types from the plain types
   used in registers. Loading or storing a whole struct or array to a buffer converts member by member.
 - **Push constants.** A `[[vk::push_constant]]` block is a `Block` struct in the `PushConstant` storage class with no

@@ -7,3 +7,4 @@
 # device whose name contains the device text and whose driver version text (VkPhysicalDeviceDriverProperties driverInfo)
 # contains the driver text; either part may be left out. On other devices the case runs and must pass as usual.
 rem_negative [device=NVIDIA driver=595.99.02]: NVIDIA driver 595.99.02: unsigned remainder for signed OpSRem, DXC binaries too
+rem_negative [device=NVIDIA driver=620.73.04]: NVIDIA driver 620.73.04: unsigned remainder for signed OpSRem, DXC binaries too

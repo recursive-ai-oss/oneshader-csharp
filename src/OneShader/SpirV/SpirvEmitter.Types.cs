@@ -646,7 +646,9 @@ internal sealed partial class SpirvEmitter
             return;
         }
 
-        if (IsDegenerateMatrix(m))
+        // Integer and bool matrices are emitted as arrays of row vectors and one-row or one-column matrices as vectors;
+        // SPIR-V 2.16.2 allows MatrixStride and the majorness decorations on matrix types only.
+        if (IsDegenerateMatrix(m) || !m.Element.IsFloatingPoint)
         {
             return;
         }

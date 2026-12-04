@@ -1,0 +1,8 @@
+# Integer and bool matrices in registers and row_major integer matrices in constant and structured buffers (rows are stored as vectors).
+case types_matrices_int_bool
+shader types/matrices_int_bool.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : 2u 5u 8u 11u 3u 6u 9u 1u 4u 7u 10u 2u 5u 8u 11u 3u 6u 9u 1u 4u 7u 10u 2u 5u 8u 11u 3u 6u 9u 1u 4u 7u
+uniform 0 1 : 5u 8u 11u 3u 6u 9u 1u 4u
+storage 0 2 out size=128
+storage 0 3 out size=256
