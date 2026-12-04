@@ -1,0 +1,6 @@
+# 64-bit scalars, pairs and a mixed struct read and written through byte-address buffers with Load<T> and Store<T>.
+case byte_address_wide
+shader types/byte_address_wide.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : @u64(21,32)
+storage 0 1 out size=256

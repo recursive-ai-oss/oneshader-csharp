@@ -443,7 +443,7 @@ internal static class Cli
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
-            stderr.WriteLine("oneshader: error: cannot write an output file: " + ex.Message + " Check the path and permissions.");
+            stderr.WriteLine("oneshader: error: cannot write an output file: " + IoFailure.Describe(ex, writing: true) + ". Check the path and permissions.");
             return CompileFailed;
         }
 

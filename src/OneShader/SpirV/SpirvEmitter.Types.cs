@@ -899,7 +899,7 @@ internal sealed partial class SpirvEmitter
             else
             {
                 sc = Sc.UniformConstant;
-                pointee = g.ImageFormat is { } fmtName && rt.IsReadWrite && rt.IsTexture ? ImageTypeId(rt, ImageFormats.Find(fmtName)) : TypeId(rt);
+                pointee = g.ImageFormat is { } fmtName && rt.IsReadWrite && (rt.IsTexture || rt.ResourceKind == ResourceTypeKind.RWBuffer) ? ImageTypeId(rt, ImageFormats.Find(fmtName)) : TypeId(rt);
             }
         }
 

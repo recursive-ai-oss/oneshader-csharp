@@ -298,7 +298,7 @@ public static class ShaderCompiler
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException)
         {
             var failure = new DiagnosticBag();
-            failure.Error(ApiDiagnosticCodes.FileNotReadable, "Cannot read the shader file: " + ex.Message + " Check the path and permissions.", new SourceSpan(path, 1, 1));
+            failure.Error(ApiDiagnosticCodes.FileNotReadable, "Cannot read the shader file: " + Diagnostics.IoFailure.Describe(ex) + ". Check the path and permissions.", new SourceSpan(path, 1, 1));
             return new CompileResult(failure.Items, [], null) { Files = [path] };
         }
 

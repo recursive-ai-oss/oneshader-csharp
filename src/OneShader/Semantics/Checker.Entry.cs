@@ -144,14 +144,18 @@ internal sealed partial class Checker
     {
         if (_opt.EntryPoints.Count > 0)
         {
+            // The result lists entry points in source order whatever order the request used, so build them in declaration order.
+            var requested = new List<(int Position, FunctionSymbol Function, ShaderStage Stage)>();
             foreach (var req in _opt.EntryPoints)
             {
                 FunctionSymbol? found = null;
-                foreach (var f in Functions)
+                int position = 0;
+                for (int k = 0; k < Functions.Count; k++)
                 {
-                    if (f.Name == req.Name)
+                    if (Functions[k].Name == req.Name)
                     {
-                        found = f;
+                        found = Functions[k];
+                        position = k;
                         break;
                     }
                 }
@@ -162,7 +166,14 @@ internal sealed partial class Checker
                     continue;
                 }
 
-                BuildEntry(found, req.Stage);
+                requested.Add((position, found, req.Stage));
+            }
+
+            // Checking an entry point can add template instances to Functions, but positions were taken before that.
+            requested.Sort((a, b) => a.Position.CompareTo(b.Position));
+            foreach (var (_, function, stage) in requested)
+            {
+                BuildEntry(function, stage);
             }
 
             return;

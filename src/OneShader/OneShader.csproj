@@ -15,5 +15,7 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="OneShader.Tests" />
     <InternalsVisibleTo Include="OneShader.Fuzz" />
+    <InternalsVisibleTo Include="OneShader.Tool" />
+    <InternalsVisibleTo Include="OneShader.Build.Tasks" />
   </ItemGroup>
 </Project>

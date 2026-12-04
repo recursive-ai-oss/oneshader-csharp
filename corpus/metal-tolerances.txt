@@ -20,6 +20,9 @@ push_kernel buffer:0.1 float 2e-7
 stage_layouts buffer:0.4 float 5e-4
 stage_layouts_off buffer:0.4 float 5e-4
 
+# frac(-0.0): the reference GPU returns -0.0, Metal's x - floor(x) gives +0.0; the two compare equal as floats.
+frac_tanh_edges buffer:0.1 float 1e-5
+
 # Cube-map sampling: a small patch of pixels (about 8x8 at the specular highlight in ibl_gold) differs by up to 0.8%, the same
 # with fast and safe math, so it comes from texture filtering and not from shader arithmetic.
 ibl_gold target float 1e-2

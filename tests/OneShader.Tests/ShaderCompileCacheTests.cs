@@ -254,6 +254,25 @@ public sealed class ShaderCompileCacheTests : IDisposable
     }
 
     [Fact]
+    public void ACompileCancelledWhileItRunsLeavesNothingBehind()
+    {
+        var cache = new ShaderCompileCache();
+        using var cts = new CancellationTokenSource();
+        var options = new CompileOptions
+        {
+            IncludeResolver = (name, including, system) =>
+            {
+                cts.Cancel();
+                return new ResolvedInclude(name, string.Empty);
+            },
+        };
+        const string source = "#include \"x\"\n[shader(\"pixel\")] float4 PS() : SV_Target { return 0; }\n";
+        Assert.ThrowsAny<OperationCanceledException>(() => cache.Compile(source, "c.hlsl", options, cts.Token));
+        Assert.Equal(0, cache.Count);
+        Assert.Equal(0, cache.Misses);
+    }
+
+    [Fact]
     public async Task ErrorsAreCachedAndCancellationIsNot()
     {
         var cache = new ShaderCompileCache();

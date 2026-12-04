@@ -273,7 +273,7 @@ internal sealed partial class Checker
                             return AtomicDest.Memory;
                         }
 
-                        if (rt.IsTexture && rt.IsReadWrite)
+                        if ((rt.IsTexture && rt.IsReadWrite) || rt.ResourceKind == ResourceTypeKind.RWBuffer)
                         {
                             textureExpr = ix.Target;
                             return AtomicDest.Texel;
@@ -373,6 +373,13 @@ internal sealed partial class Checker
                 return HlslType.Error;
             }
 
+            if (kind == AtomicDest.Texel && ResourceNameOf(texExpr) is NameExpression { Info.Symbol: VariableSymbol { Resource: { } infer } } && infer.ImageFormat is null
+                && at[0] is ScalarType { ScalarKind: ScalarKind.Int or ScalarKind.UInt } && texExpr is not null && texExpr.Type is ResourceType { ResourceKind: ResourceTypeKind.RWBuffer, Element: ScalarType })
+            {
+                // Like DXC, an integer typed buffer without an explicit format is r32i or r32ui, which is what atomics need.
+                infer.ImageFormat = at[0] is ScalarType { ScalarKind: ScalarKind.Int } ? "r32i" : "r32ui";
+            }
+
             if (kind == AtomicDest.Texel && ResourceNameOf(texExpr) is NameExpression { Info.Symbol: VariableSymbol { Resource: { } rd } } && rd.ImageFormat is not ("r32ui" or "r32i"))
             {
                 Err(SemanticCodes.BadAtomic, "Atomics on the texture '" + NameOfRoot(c.Arguments[0]) + "' need a single-channel 32-bit integer format. Declare it with [[vk::image_format(\"r32ui\")]] (or \"r32i\" for int texels).", c.Arguments[0].Span);
@@ -424,9 +431,9 @@ internal sealed partial class Checker
         switch (t)
         {
             case ScalarType s:
-                if (s.ScalarKind == ScalarKind.Bool || TypeOps.BitWidth(s) != 32)
+                if (s.ScalarKind == ScalarKind.Bool || TypeOps.BitWidth(s) is not (32 or 64))
                 {
-                    why = "only 32-bit int, uint and float values can be read from a byte-address buffer";
+                    why = "only 32-bit and 64-bit int, uint and float values can be read from a byte-address buffer";
                     return false;
                 }
 

@@ -39,7 +39,6 @@ internal sealed partial class MslEmitter
             Intrinsic.FaceForward => "faceforward",
             Intrinsic.Floor => "floor",
             Intrinsic.Fma => "fma",
-            Intrinsic.Frac => "fract",
             Intrinsic.Length => "length",
             Intrinsic.Log => "log",
             Intrinsic.Log2 => "log2",
@@ -54,7 +53,6 @@ internal sealed partial class MslEmitter
             Intrinsic.Sinh => "sinh",
             Intrinsic.Sqrt => "sqrt",
             Intrinsic.Tan => "tan",
-            Intrinsic.Tanh => "tanh",
             Intrinsic.Trunc => "trunc",
             Intrinsic.IsNan => "isnan",
             Intrinsic.IsInf => "isinf",
@@ -80,6 +78,27 @@ internal sealed partial class MslEmitter
 
         switch (i.Intrinsic)
         {
+            case Intrinsic.Frac:
+            {
+                // Metal's fract() clamps to just under 1 and so turns an infinity into 0.99999994; HLSL defines x - floor(x), which is NaN there.
+                string x = Atom(Arg(i, 0), i.Operands[0].Type);
+                Define(i, x + " - floor(" + x + ")");
+                break;
+            }
+
+            case Intrinsic.Tanh:
+            {
+                // Metal's tanh is computed from exp(2x), so a large positive argument gives inf / inf = NaN. Past the point where the
+                // result rounds to 1 (about 9 for float, 5 for half) return the sign instead; NaN fails the comparison and stays NaN.
+                var tt = i.Operands[0].Type;
+                bool half = tt.ScalarElement?.ScalarKind is ScalarKind.Half or ScalarKind.Min16Float or ScalarKind.Min10Float;
+                string x = Atom(Arg(i, 0), tt);
+                string one = Splat(half ? "1.0h" : "1.0f", tt, T);
+                string limit = Splat(half ? "5.0h" : "10.0f", tt, T);
+                Define(i, "select(tanh(" + x + "), copysign(" + one + ", " + x + "), abs(" + x + ") > " + limit + ")");
+                break;
+            }
+
             case Intrinsic.Atan2:
                 Define(i, "atan2(" + Arg(i, 0) + ", " + FitArg(i, 1) + ")");
                 break;
@@ -404,6 +423,27 @@ internal sealed partial class MslEmitter
         return "int" + Inv(s.Dims) + "(" + string.Join(", ", parts) + ")";
     }
 
+    /// <summary>Adds the instruction's constant texel offset (one value per spatial axis) to an integer coordinate; the array layer is not offset.</summary>
+    private string OffsetCoordinate(string e, HlslType type, Instruction i)
+    {
+        int count = Comp(type);
+        bool any = false;
+        var parts = new string[count];
+        for (int k = 0; k < count; k++)
+        {
+            int v = k < i.Immediates.Count ? i.Immediates[k] : 0;
+            any |= v != 0;
+            parts[k] = Inv(v);
+        }
+
+        if (!any)
+        {
+            return e;
+        }
+
+        return "(" + e + " + " + (count == 1 ? parts[0] : T(type) + "(" + string.Join(", ", parts) + ")") + ")";
+    }
+
     private static ResourceType? ResourceOf(IrValue pointer) => pointer.Type is PointerType { Pointee: ResourceType rt } ? rt : null;
 
     private string HandleExpr(IrValue pointer)
@@ -466,7 +506,12 @@ internal sealed partial class MslEmitter
                         args.Add("bias(" + V(o[3]) + ")");
                         break;
                     case Opcode.TextureSampleLevel:
-                        args.Add("level(" + V(o[3]) + ")");
+                        // Metal's 1D and 1D-array textures take no lod option: sample() always reads the base level.
+                        if (s.Dims != 1)
+                        {
+                            args.Add("level(" + V(o[3]) + ")");
+                        }
+
                         break;
                     case Opcode.TextureSampleGrad:
                         if (s.Dims == 1)
@@ -561,7 +606,8 @@ internal sealed partial class MslEmitter
                 }
                 else
                 {
-                    args.Add(SplitCoordinate(V(o[1]), o[1].Type, s, false, out string layer));
+                    // Metal's read() has no offset parameter, so a constant texel offset is added to the coordinate.
+                    args.Add(SplitCoordinate(OffsetCoordinate(V(o[1]), o[1].Type, i), o[1].Type, s, false, out string layer));
                     if (layer.Length > 0)
                     {
                         args.Add(layer);

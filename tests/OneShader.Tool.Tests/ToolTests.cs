@@ -167,6 +167,21 @@ public sealed partial class ToolTests : IDisposable
     }
 
     [Fact]
+    public void AMissingInputFileIsDescribedInWordsNotResourceKeys()
+    {
+        string f = Path.Combine(_dir, "nothere.hlsl");
+        var (code, _, err) = InProc(f);
+        Assert.Equal(1, code);
+        Assert.Contains("OSH0003", err, StringComparison.Ordinal);
+        Assert.Contains("the file does not exist", err, StringComparison.Ordinal);
+        Assert.DoesNotContain("IO_", err, StringComparison.Ordinal);
+
+        var (dcode, _, derr) = InProc(_dir);
+        Assert.Equal(1, dcode);
+        Assert.DoesNotContain("IO_", derr, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CompileErrorPrintsTheDiagnosticLineAndExits1()
     {
         string f = Path.Combine(_dir, "bad.hlsl");

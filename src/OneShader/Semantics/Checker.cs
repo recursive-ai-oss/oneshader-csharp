@@ -1313,9 +1313,9 @@ internal sealed partial class Checker
             return;
         }
 
-        if (element is not ResourceType { IsTexture: true, IsReadWrite: true } rt)
+        if (element is not ResourceType { IsReadWrite: true, ResourceKind: not ResourceTypeKind.RWStructuredBuffer } rt || !(rt.IsTexture || rt.ResourceKind == ResourceTypeKind.RWBuffer))
         {
-            Warn(SemanticCodes.BadAttribute, "vk::image_format only applies to read-write textures (RWTexture1D/2D/3D); it is ignored here.", a.Span);
+            Warn(SemanticCodes.BadAttribute, "vk::image_format only applies to read-write textures and typed buffers (RWTexture1D/2D/3D, RWBuffer); it is ignored here.", a.Span);
             return;
         }
 

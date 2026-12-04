@@ -31,13 +31,20 @@ The same module and options always give the same text. Unsupported constructs ar
   may not use that index.
 - **Stage I/O.** Vertex inputs are a `[[stage_in]]` struct with `[[attribute(n)]]`; vertex outputs and fragment inputs
   use `[[user(locnN)]]` with `[[flat]]`, `[[center_no_perspective]]`, `[[centroid_perspective]]`, `[[sample_perspective]]`;
-  fragment outputs use `[[color(n)]]`, `[[depth(any)]]`, `[[sample_mask]]`. `SV_VertexID`/`SV_InstanceID` are
+  fragment outputs use `[[color(n)]]`, `[[depth(any)]]` (`[[depth(greater)]]` for `SV_DepthGreaterEqual`, `[[depth(less)]]` for `SV_DepthLessEqual`), `[[sample_mask]]`. `SV_VertexID`/`SV_InstanceID` are
   `[[vertex_id]]` and `[[instance_id]]`, which on Metal already include the draw's base vertex and base instance, as
   `VertexIndex`/`InstanceIndex` do in the SPIR-V target (`tools/metal-runner/probe-draw-ids.swift` shows it). Clip distances are
   `[[clip_distance]]`. Clip-space Y points up in Metal and down in Vulkan: flip with the viewport, the shader does not.
 - **Textures.** Textures used with comparison sampling become `depth*` types. Read-write textures get `read`, `write`
   or `read_write` access from their use. Array layers are split from the coordinate. Comparison samplers need their
-  compare function set on the host sampler.
+  compare function set on the host sampler. Metal's 1D and 1D-array textures have no level-of-detail option on `sample`,
+  so `SampleLevel` on them samples the base level and the level argument is dropped (use a 2D texture of height 1 when other
+  levels matter). `Load` with a constant texel offset adds the offset to the coordinate (the array layer is not offset).
+  Typed buffers (`RWBuffer<T>`) are `texture_buffer`s: `RV[i] = v`, compound assignment, `RV[i].x = v` and `++` are a
+  `read`/`write` pair; atomics on them need Metal 3.1 like atomics on any texel (OSH5102 at 2.4).
+- **Math.** `frac(x)` is `x - floor(x)` (Metal's `fract` clamps to just under 1, which turns an infinity into 0.99999994 where HLSL
+  gives NaN). `tanh(x)` returns the sign of `x` once `|x|` passes 10 (5 for half), because Metal's `tanh` gives NaN for large positive
+  arguments; NaN still gives NaN.
 - **Control flow.** Rebuilt from the IR's merge/continue markers; short-circuit branches without markers use
   post-dominators. The loop's continue block is repeated before each `continue`.
 - **Atomics** cast the address to `atomic_int`/`atomic_uint` with relaxed ordering. Compare-exchange loops over spurious failure.

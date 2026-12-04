@@ -5,6 +5,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed: writing an element of an `RWBuffer<T>` (`R[i] = v`, `R[i] += v`, `R[i].xy = v`, `R[i]++`) failed with the internal error OSH0399 on every target. These writes now compile for SPIR-V and MSL, like the same forms on `RWTexture2D` (which also gain component writes such as `T[p].x = v`); WGSL still refuses `RWBuffer` with OSH5202.
+- Fixed: `InterlockedAdd`, `InterlockedMax`, `InterlockedCompareExchange` and the other atomics on an element of an `RWBuffer<uint>` or `RWBuffer<int>` were refused with OSH0314. They are texel atomics now (`OpImageTexelPointer`); like DXC, an integer `RWBuffer` without `[[vk::image_format]]` that is used atomically gets the format `r32ui` or `r32i`. MSL reports the existing Metal 3.1 requirement (OSH5102), as for `RWTexture2D`.
+- Fixed: `ByteAddressBuffer.Load<T>` and `RWByteAddressBuffer.Store<T>` refused 64-bit types with OSH0350. `uint64_t`, `int64_t`, `double`, their vectors and structs containing them now work on SPIR-V (and on MSL for the integer types), with a 64-bit struct member aligned to 8 bytes as DXC lays it out.
+- Fixed (MSL): `Texture1D.SampleLevel` and `Texture1DArray.SampleLevel` emitted a `level()` argument that Metal rejects. 1D textures are sampled at their base level; the level argument is dropped.
+- Fixed (MSL): `Texture.Load(coord, offset)` ignored the texel offset. The offset is now added to the coordinate (WGSL already did this).
+- Fixed (MSL): `frac` of an infinity gave 0.99999994 and `tanh` of a large positive number or an infinity gave NaN; they now give NaN and 1 as HLSL defines them.
+- Fixed: `SV_DepthGreaterEqual` and `SV_DepthLessEqual` now add the SPIR-V execution mode `DepthGreater` / `DepthLess` beside `DepthReplacing`, and MSL uses `[[depth(greater)]]` / `[[depth(less)]]`.
+- Fixed: an entry point reported and declared specialization constants read only by a `static` initializer that it does not use (every entry point of the file got them). Each non-constant `static` initializer now runs in its own function, called only from the entry points that reach the variable.
+- Fixed: with an explicit `CompileOptions.EntryPoints` list, `CompileResult.Blobs` followed the list order; it follows source order, as documented.
+- Fixed: the tool's file-not-found, folder-not-found and access-denied errors (OSH0003) printed a resource key such as `IO_FileNotFound_FileName` in the NativeAOT build. File errors from the library, the tool and the MSBuild task are now worded by the compiler.
+- Fixed: `ShaderCompileCache.Count` stayed at 1 after a compile was cancelled while it ran; a compile that produces nothing no longer leaves a slot behind.
+- Tests: new corpus cases `frac_tanh_edges`, `load_offset` and `byte_address_wide` compare with DXC on Vulkan and with an Apple M2.
+
 - Tests: signed `%` is pinned to truncating remainders in every output. SPIR-V uses `OpSRem` for signed integers, `OpUMod` for unsigned and `OpFRem` for floats and `fmod`, never `OpSMod`/`OpFMod` (checked with the optimizer on and off); constant folding gives `-5 % 3 == -2`, `5 % -3 == 2` and `-5.5 % 3 == -2.5`; MSL and WGSL keep their truncating `%`/`fmod` forms. The new `rem_negative` corpus case computes them from buffer data (no folding) with the optimizer on and off and with DXC, and checks the words against the CPU. No compiler output changes.
 - Diagnostics: OSH0120 (include not found) no longer tells you to add include paths when the include came from a custom `IncludeResolver` delegate; it says the resolver returned nothing for that name and what to check. The message for search-path includes is unchanged.
 - Docs: README lists a known issue: signed `%` with negative operands returns the unsigned remainder on NVIDIA driver 595.99.02, from SPIR-V of any compiler. Corpus known gaps can now be scoped to one device and driver.

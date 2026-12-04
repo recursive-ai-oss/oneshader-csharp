@@ -304,6 +304,13 @@ public sealed class GlobalVariable : IrValue
     /// <summary>Semantic text such as <c>TEXCOORD1</c>, kept for reflection and diagnostics.</summary>
     public string? Semantic { get; set; }
 
+    /// <summary>For an <c>SV_DepthGreaterEqual</c> / <c>SV_DepthLessEqual</c> output, which way the shader promises to move the depth: 1 greater, -1 less, 0 neither.</summary>
+    public int DepthDirection =>
+        Semantic is null ? 0
+        : Semantic.Equals("SV_DepthGreaterEqual", StringComparison.OrdinalIgnoreCase) ? 1
+        : Semantic.Equals("SV_DepthLessEqual", StringComparison.OrdinalIgnoreCase) ? -1
+        : 0;
+
     /// <summary>Name of the storage-image format (see <see cref="ImageFormats"/>) for read-write textures; null leaves it unspecified.</summary>
     public string? ImageFormat { get; set; }
 
