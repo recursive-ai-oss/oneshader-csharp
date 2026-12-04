@@ -69,6 +69,8 @@ internal sealed partial class SpirvEmitter
     private SourceSpan _span;
 
     private readonly Dictionary<GlobalVariable, uint> _globalIds = [];
+    private readonly Dictionary<GlobalVariable, (uint Id, uint Pointee)> _wideViews = [];
+    private readonly List<uint> _wideViewIds = [];
     private readonly Dictionary<IrValue, uint> _ptrPointee = [];
     private readonly Dictionary<IrFunction, uint> _fnIds = [];
 
@@ -234,6 +236,7 @@ internal sealed partial class SpirvEmitter
             }
         }
 
+        after.AddRange(_wideViewIds);
         SpirvModule.PutWithString(_s.EntryPoints, Op.EntryPoint, [model, _fnIds[_ep.Function]], _ep.Function.Name, after.ToArray());
 
         uint fn = _fnIds[_ep.Function];

@@ -23,7 +23,7 @@ public static class Parity
     /// <summary>Compiles the case's entry points with <paramref name="compiler"/> and runs it on the GPU.</summary>
     public static RunResult Run(VkContext ctx, CaseModel model, CaseData data, ParityCompiler compiler, bool yUp = false)
     {
-        string source = Path.Combine(Tools.CorpusDir, model.Shader);
+        string source = Path.Combine(Tools.CorpusDir, ReferenceEquals(compiler, ParityCompilers.Reference) && model.ReferenceShader is { } alt ? alt : model.Shader);
         if (model.Specs.Count > 0 && compiler.Name.EndsWith("wgsl", StringComparison.Ordinal))
         {
             // The naga command-line tool writes pipeline-overridable constants into SPIR-V as plain constants at their defaults; the browser run covers overrides.
@@ -56,7 +56,7 @@ public static class Parity
             });
         var push = result.Reflection is { PushConstants.Count: > 0 } r ? r.PushConstants[0] : throw new InvalidOperationException("the shader has no push-constant block in its WGSL reflection");
         var slot = push.Slots.First(s => s.Target == CompileTarget.Wgsl);
-        var copy = new CaseModel { Name = model.Name, Shader = model.Shader, FloatTolerance = model.FloatTolerance, Graphics = model.Graphics };
+        var copy = new CaseModel { Name = model.Name, Shader = model.Shader, ReferenceShader = model.ReferenceShader, FloatTolerance = model.FloatTolerance, Graphics = model.Graphics };
         copy.Defines.AddRange(model.Defines);
         copy.Specs.AddRange(model.Specs);
         copy.Dispatches.AddRange(model.Dispatches);

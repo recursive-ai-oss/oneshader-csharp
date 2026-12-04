@@ -14,7 +14,7 @@ public class CaseTests
     {
         string[] expected =
         [
-            "append_consume", "atomics_signed", "bindless_buffers", "bindless_heap", "bindless_textures", "blit", "bloom_down", "bloom_down_first", "bloom_up", "blur_h", "blur_v", "byte_address_wide", "cluster_build",
+            "append_consume", "atomics_signed", "bindless_buffers", "bindless_heap", "bindless_textures", "blit", "bloom_down", "bloom_down_first", "bloom_up", "blur_h", "blur_v", "byte_address_atomic64", "byte_address_atomic64_minmax", "byte_address_wide", "cluster_build",
             "clustered_lights", "color_grade", "cull_instances", "depth_bounds", "dot4_packed", "float_extremes", "frac_tanh_edges", "group_return_barrier", "histogram", "ibl_gold",
             "ibl_plastic", "ibl_prefilter", "ibl_sky", "image_filter", "lang_bit_fields", "lang_continue_unrolled", "lang_declaration_forms", "lang_inheritance", "lang_loop_exits", "lang_members",
             "lang_operators", "lang_precise_math", "lang_resource_arrays", "lang_resource_locals", "lang_sizeof_static", "lang_statics_and_literals", "lang_switch_flow", "lang_tbuffer", "lang_templates", "light_cull", "load_offset", "msdf_text", "particles",
@@ -117,7 +117,7 @@ public class CaseTests
     [Fact]
     public void EveryShaderIsUsedByACase()
     {
-        var used = Corpus.CaseNames.Select(n => Corpus.Load(n).Shader).Concat(Corpus.CpuOnlyNames.Select(n => Corpus.LoadCpuOnly(n).Shader)).ToHashSet();
+        var used = Corpus.CaseNames.Select(n => Corpus.Load(n).Shader).Concat(Corpus.CaseNames.Select(n => Corpus.Load(n).ReferenceShader).OfType<string>()).Concat(Corpus.CpuOnlyNames.Select(n => Corpus.LoadCpuOnly(n).Shader)).ToHashSet();
         Assert.Equal(Corpus.ShaderPaths.OrderBy(p => p, StringComparer.Ordinal), used.OrderBy(p => p, StringComparer.Ordinal));
     }
 }

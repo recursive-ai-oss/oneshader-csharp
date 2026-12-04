@@ -92,6 +92,9 @@ constant as an unknown value, so branches on it stay. Pass the values in `VkSpec
 With `Enable16BitTypes`, `half`/`min16float`/`min10float` are `OpTypeFloat 16` and `min16int`/`min16uint` and the `int16_t` family are 16-bit
 integers (capabilities `Float16`, `Int16`, and for buffer members `StorageBuffer16BitAccess`, `UniformAndStorageBuffer16BitAccess`,
 `StoragePushConstant16`, `StorageInputOutput16`). `double` is `Float64`, `int64_t`/`uint64_t` are `Int64`, and 64-bit `Interlocked*` adds `Int64Atomics`.
+The shader model 6.6 methods `InterlockedAdd64`, `Min64`, `Max64`, `And64`, `Or64`, `Xor64`, `Exchange64`, `CompareExchange64` and `CompareStore64` on a `RWByteAddressBuffer`
+(DXC itself does not compile them to SPIR-V) address the buffer through a second variable on the same binding whose array elements are 64-bit; both variables carry
+`Aliased` (SPIR-V 2.18.2), the element index is the byte offset divided by 8, and the offset must be a multiple of 8. They report `Int64` and `Int64Atomics` in the reflection's required features.
 Buffer offsets, array strides and matrix strides equal DXC's (checked with `spirv-dis` on the corpus `types_*` cases). Without the switch, min-precision
 types are 32-bit and carry `RelaxedPrecision` on members and results; a `min16int` constant is cut to 16 bits while the arithmetic stays 32-bit
 (observed in DXC's output). Observed DXC choices followed: double arguments to float-only intrinsics are converted to float (we warn, OSH0361);

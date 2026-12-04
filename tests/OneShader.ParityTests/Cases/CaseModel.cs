@@ -176,6 +176,9 @@ public sealed class CaseModel
 
     /// <summary>Shader path relative to the corpus directory.</summary>
     public string Shader { get; init; } = "";
+
+    /// <summary>Optional shader path (relative to the corpus directory) that the reference compiler compiles instead of <see cref="Shader"/>, for source DXC cannot compile (the same computation written another way).</summary>
+    public string? ReferenceShader { get; init; }
     public List<KeyValuePair<string, string>> Defines { get; } = new();
 
     /// <summary>Specialization constant overrides (HLSL name, value text) applied to every entry point that reads the constant; the rest keep their defaults.</summary>

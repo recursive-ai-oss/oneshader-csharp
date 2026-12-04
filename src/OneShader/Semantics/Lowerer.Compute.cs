@@ -13,6 +13,13 @@ internal sealed partial class Lowerer
         int form = bi.Extra;
         int valueArgs = form == 0 ? 1 : 2;
         var target = bi.ParamTypes[0];
+        // InterlockedXxx64 on a byte-address buffer: the checker typed the value operands uint64_t.
+        bool wide = bi.HasOffset && bi.ParamTypes.Length > 1 && bi.ParamTypes[1] is ScalarType { ScalarKind: ScalarKind.UInt64 };
+        if (wide)
+        {
+            target = bi.ParamTypes[1];
+        }
+
         IrValue? pointer = null;
         IrValue? texture = null;
         IrValue? coord = null;
@@ -23,7 +30,8 @@ internal sealed partial class Lowerer
             var ma = (MemberAccessExpression)c.Callee;
             var buf = ResourcePointer(ma.Target);
             var word = _b.Binary(Opcode.Shr, Coerce(Rv(c.Arguments[0]), ScalarType.UInt), Constant.UInt(2));
-            pointer = buf is null ? null : _b.AccessChain(buf, ScalarType.UInt, word);
+            // The index stays a 32-bit word index even for 64-bit atomics (the offset must be a multiple of 8); backends scale it for their 64-bit view.
+            pointer = buf is null ? null : _b.AccessChain(buf, wide ? target : ScalarType.UInt, word);
         }
         else if (StripScalarSwizzle(c.Arguments[0]) is IndexExpression { Target.Type: ResourceType { IsTexture: true } or ResourceType { ResourceKind: ResourceTypeKind.RWBuffer } } tix)
         {

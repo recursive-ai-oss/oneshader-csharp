@@ -42,7 +42,7 @@ byte-address buffers), with `Set`/`Binding` and, for buffers, the `TypeLayout` f
 `BufferLayout`. A `cbuffer` is a `ConstantBuffer` resource whose element is a struct of its members.
 Access chains into `ConstantBuffer<T>` start inside `T` (the first index selects a member of `T`);
 chains into `StructuredBuffer<T>` start with the element index, then continue inside `T`; a chain
-with one index into a byte-address buffer addresses a 32-bit word (used for atomics).
+with one index into a byte-address buffer addresses a 32-bit word (used for atomics); when the access chain's result type is a 64-bit integer, the index is still the 32-bit word index (byte offset / 4) and each backend scales it for its own 64-bit view.
 
 A `SpecConstant` is a scalar value like a `Constant` (it can be an operand anywhere a scalar is) with an id and a default, listed in
 `IrModule.SpecConstants`. It is deliberately not a `Constant`: no pass folds it, so code that depends on it survives the optimizer. The dump prints

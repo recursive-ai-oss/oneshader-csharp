@@ -933,6 +933,19 @@ internal sealed partial class SpirvEmitter
         var idx = new List<uint>();
         int k = 1;
 
+        if (baseValue is GlobalVariable { ResourceCount: 1 } wideBuffer && i.Operands.Count == 2 && _resourceOf.TryGetValue(wideBuffer, out var wideRt)
+            && wideRt.ResourceKind == ResourceTypeKind.RWByteAddressBuffer && ((PointerType)i.Type).Pointee is ScalarType { ScalarKind: ScalarKind.Int64 or ScalarKind.UInt64 } wideScalar)
+        {
+            // A 64-bit atomic on a byte-address buffer: the operand is a 32-bit word index; address the same bytes through a 64-bit element view.
+            var view = WideView(wideBuffer, wideRt, wideScalar);
+            uint u32 = TypeId(ScalarType.UInt);
+            uint pair = Emit(Op.ShiftRightLogical, u32, Id(i.Operands[1]), UIntConst(1));
+            uint wideT = TypeId(wideScalar);
+            _ptrPointee[i] = wideT;
+            Direct(i, Op.AccessChain, PointerTo(Sc.StorageBuffer, wideT), view.Id, UIntConst(0), pair);
+            return;
+        }
+
         if (baseValue is GlobalVariable { ResourceCount: not 1 } && k < i.Operands.Count)
         {
             // Indexing an array of resources; a non-constant index needs the matching dynamic-indexing capability.

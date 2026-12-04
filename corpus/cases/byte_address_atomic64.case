@@ -1,0 +1,6 @@
+# Every 64-bit atomic method of RWByteAddressBuffer against the same operations on a structured buffer of uint64_t (the reference file; DXC has no such methods).
+case byte_address_atomic64
+shader types/byte_address_atomic64.hlsl
+reference types/byte_address_atomic64_reference.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 out size=256 : 0L -1L 0L 0L -1L 0L
