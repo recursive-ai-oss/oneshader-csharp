@@ -12,6 +12,11 @@
     <ToolCommandName>oneshader</ToolCommandName>
     <IsPackable>true</IsPackable>
     <PublishAot>true</PublishAot>
+    <!-- The tool package runs on the shared runtime: let it run on any newer major .NET, not only .NET 10. -->
+    <RollForward>Major</RollForward>
+    <!-- PublishAot makes a framework-dependent build ask for the SDK's latest runtime patch; the tool package must ask
+         only for 10.0.0, or machines with an older 10.0 patch could not run it. -->
+    <TargetLatestRuntimePatch Condition="'$(RuntimeIdentifier)' == ''">false</TargetLatestRuntimePatch>
     <InvariantGlobalization>true</InvariantGlobalization>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

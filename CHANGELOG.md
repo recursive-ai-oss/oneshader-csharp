@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Tool package: `oneshader` now runs on any newer major .NET (roll forward to the latest major), so a machine with only .NET 11 or later can run it; before, it refused to start without a .NET 10 runtime. The package asks for .NET 10.0.0 or later rather than the patch of the SDK that built it. The NativeAOT single-file binary is unchanged.
 - Fixed (MSL): reading an `RWBuffer<T>` or `RWTexture` element after the same thread wrote it (`R[i] = v; R[i] += 7;`) returned the old value. Stores to read-write textures are now followed by `fence()`. WGSL needs nothing: its read-write storage textures already show an invocation its own earlier stores.
 - Fixed: a malformed number such as `1lul` now gives only the OSH0103 error at the literal; the compiler no longer adds a second "expected an expression" error after it.
 
