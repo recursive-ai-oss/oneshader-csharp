@@ -20,6 +20,7 @@ public sealed class CaseFormatException : Exception
 /// <code>
 /// case NAME
 /// shader 2d/file.hlsl
+/// reference 2d/file_reference.hlsl           (optional: the reference compiler compiles this file instead; it must compute the same outputs)
 /// define NAME=VALUE
 /// graphics vs=ENTRY [ps=ENTRY]            (no ps: depth-only draw)
 /// target W H [format=rgba8|rgba16f|rgba32f|r32f] [background=GEN]
@@ -86,6 +87,7 @@ public static class CaseFile
 
         string? name = null;
         string? shader = null;
+        string? referenceShader = null;
         var defines = new List<KeyValuePair<string, string>>();
         var resources = new List<ResourceDecl>();
         var dispatches = new List<DispatchDecl>();
@@ -98,7 +100,6 @@ public static class CaseFile
         var blend = BlendMode.None;
         int tolerance = 0;
         bool relaxed = false;
-        string? witness = null;
         double floatTolerance = 0;
         var targetFormat = PixelFormat.Rgba8;
         DepthDecl? depth = null;
@@ -134,8 +135,8 @@ public static class CaseFile
                 case "shader":
                     shader = Arg(t, 1, fail);
                     break;
-                case "witness":
-                    witness = Arg(t, 1, fail);
+                case "reference":
+                    referenceShader = Arg(t, 1, fail);
                     break;
                 case "relaxed":
                     relaxed = true;
@@ -335,7 +336,7 @@ public static class CaseFile
         {
             throw Error(origin, 1, "missing 'shader PATH'");
         }
-        var model = new CaseModel { Name = name, Shader = shader, Witness = witness, FloatTolerance = floatTolerance, Push = push };
+        var model = new CaseModel { Name = name, Shader = shader, ReferenceShader = referenceShader, FloatTolerance = floatTolerance, Push = push };
         model.Defines.AddRange(defines);
         model.RelaxedPrecision = relaxed;
         model.Specs.AddRange(specs);

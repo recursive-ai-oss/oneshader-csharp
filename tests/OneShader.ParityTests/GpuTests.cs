@@ -16,7 +16,7 @@ public class CorpusCompileTests
         ToolGate.RequireDxc();
         ToolGate.RequireSpirvVal();
         var model = Corpus.Load(name);
-        string source = Path.Combine(Tools.CorpusDir, model.Witness ?? model.Shader);
+        string source = Path.Combine(Tools.CorpusDir, model.ReferenceShader ?? model.Shader);
         foreach (var (entry, stage) in ParityCompilers.Entries(model))
         {
             byte[] spirv = ParityCompilers.Reference.Compile(new ShaderRequest(source, entry, stage, model.Defines));
@@ -46,7 +46,9 @@ public class GpuParityTests
         var ctx = Gpu.RequireOrSkip();
         Assert.SkipWhen(Corpus.Load(name).RelaxedPrecision && System.Environment.GetEnvironmentVariable("ONESHADER_PARITY_TARGET") == "wgsl",
             "the outputs depend on RelaxedPrecision rounding, which WGSL does not have");
-        KnownGaps.Check(name, () =>
+        // A driver bug (a scoped entry) hits both compilers' binaries alike, so they still agree with each other; the gap shows
+        // against the CPU result instead (ComputeMatchesCpuResult, ReferenceMatchesCpuResult).
+        KnownGaps.Check(name, !KnownGaps.IsDriverBug(name), () =>
         {
             ParityReport report;
             try
@@ -131,9 +133,12 @@ public class ReferenceSanityTests
     {
         ToolGate.RequireDxc();
         var ctx = Gpu.RequireOrSkip();
-        var report = Parity.CheckExpected(ctx, Corpus.Load(name), ParityCompilers.Reference);
-        ParityTable.Record(name, "dxc-vs-cpu", report);
-        Assert.True(report.Failures.Count == 0, report.ToString());
+        KnownGaps.Check(name, KnownGaps.IsDriverBug(name), () =>
+        {
+            var report = Parity.CheckExpected(ctx, Corpus.Load(name), ParityCompilers.Reference);
+            ParityTable.Record(name, "dxc-vs-cpu", report);
+            Assert.True(report.Failures.Count == 0, report.ToString());
+        });
     }
 }
 

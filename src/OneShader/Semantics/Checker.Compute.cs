@@ -320,7 +320,7 @@ internal sealed partial class Checker
     }
 
     /// <summary>Checks <c>InterlockedXxx</c>; <paramref name="byteAddress"/> is set for the RWByteAddressBuffer methods, whose first argument is a byte offset.</summary>
-    private HlslType CheckAtomic(CallExpression c, string name, HlslType[] at, ExprInfo info, AtomicOp op, int form, ResourceType? byteAddress)
+    private HlslType CheckAtomic(CallExpression c, string name, HlslType[] at, ExprInfo info, AtomicOp op, int form, ResourceType? byteAddress, bool wide = false)
     {
         int valueArgs = form == 0 ? 1 : 2;
         int baseCount = 1 + valueArgs;
@@ -348,7 +348,8 @@ internal sealed partial class Checker
                 return HlslType.Error;
             }
 
-            target = ScalarType.UInt;
+            // The SM 6.6 Interlocked*64 methods work on uint64_t at an 8-byte aligned offset; the offset is still a 32-bit byte offset.
+            target = wide ? ScalarType.Get(ScalarKind.UInt64) : ScalarType.UInt;
             ptypes[0] = ScalarType.UInt;
         }
         else
@@ -464,7 +465,14 @@ internal sealed partial class Checker
             return CheckGetDimensions(c, rt, at, info, 1, false);
         }
 
-        if (name.StartsWith("Interlocked", StringComparison.Ordinal) && TryAtomicOp(name.Substring("Interlocked".Length), out var aop, out int form))
+        string atomicSuffix = name.StartsWith("Interlocked", StringComparison.Ordinal) ? name.Substring("Interlocked".Length) : "";
+        bool wideAtomic = atomicSuffix.Length > 2 && atomicSuffix.EndsWith("64", StringComparison.Ordinal);
+        if (wideAtomic)
+        {
+            atomicSuffix = atomicSuffix.Substring(0, atomicSuffix.Length - 2);
+        }
+
+        if (atomicSuffix.Length > 0 && TryAtomicOp(atomicSuffix, out var aop, out int form))
         {
             if (!rw)
             {
@@ -478,7 +486,7 @@ internal sealed partial class Checker
                 return HlslType.Error;
             }
 
-            return CheckAtomic(c, name, at, info, aop, form, rt);
+            return CheckAtomic(c, name, at, info, aop, form, rt, wideAtomic);
         }
 
         bool isLoad = name.StartsWith("Load", StringComparison.Ordinal);

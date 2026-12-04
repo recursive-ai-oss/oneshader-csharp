@@ -220,6 +220,12 @@ internal sealed partial class WgslEmitter
             {
                 string attr;
                 HlslType wireType = leaf.Type;
+                if (g.BuiltIn == BuiltIn.PointSize)
+                {
+                    // WGSL has no point size (point primitives are one pixel), so the value is computed and dropped.
+                    continue;
+                }
+
                 if (g.BuiltIn != BuiltIn.None)
                 {
                     if (BuiltInInfo(g) is not { } info)

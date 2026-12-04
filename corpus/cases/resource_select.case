@@ -2,7 +2,7 @@
 # the same outputs as the spelled-out twin that DXC compiles. Textures of different sizes, so a wrong choice shows in the dimensions too.
 case resource_select
 shader compute/resource_select.hlsl
-witness compute/resource_select_witness.hlsl
+reference compute/resource_select_reference.hlsl
 dispatch CSMain 1 1 1
 storage 0 0 : 10u 11u 12u 13u
 storage 0 1 : 20u 21u 22u 23u

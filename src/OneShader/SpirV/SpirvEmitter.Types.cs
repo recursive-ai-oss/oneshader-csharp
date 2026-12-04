@@ -646,7 +646,9 @@ internal sealed partial class SpirvEmitter
             return;
         }
 
-        if (IsDegenerateMatrix(m))
+        // Integer and bool matrices are emitted as arrays of row vectors and one-row or one-column matrices as vectors;
+        // SPIR-V 2.16.2 allows MatrixStride and the majorness decorations on matrix types only.
+        if (IsDegenerateMatrix(m) || !m.Element.IsFloatingPoint)
         {
             return;
         }
@@ -727,6 +729,9 @@ internal sealed partial class SpirvEmitter
             {
                 case BuiltIn.Position:
                     builtIn = Bi.Position;
+                    break;
+                case BuiltIn.PointSize:
+                    builtIn = Bi.PointSize;
                     break;
                 case BuiltIn.FragCoord:
                     builtIn = Bi.FragCoord;
@@ -1050,5 +1055,53 @@ internal sealed partial class SpirvEmitter
         }
 
         return id;
+    }
+
+    /// <summary>
+    /// A second variable on a byte-address buffer's binding whose array elements are 64-bit, for 64-bit atomics (SPIR-V has no atomic on a
+    /// 64-bit value reached through a 32-bit array). Both variables are decorated Aliased (SPIR-V 2.18.2: two variables may overlap in memory
+    /// only when declared so), and the element index of this view is the byte offset divided by 8.
+    /// </summary>
+    private (uint Id, uint Pointee) WideView(GlobalVariable g, ResourceType rt, ScalarType element)
+    {
+        if (_wideViews.TryGetValue(g, out var made))
+        {
+            return made;
+        }
+
+        uint elem = TypeId(element);
+        string rk = "lra:" + Inv(elem) + ":8";
+        bool isNew = !_s.TryGetKey(rk, out _);
+        uint arr = _s.DeclType(rk, Op.TypeRuntimeArray, elem);
+        if (isNew)
+        {
+            _s.SetInfo(arr, TypeInfoKind.Array, elem);
+            _s.Decorate(arr, Dec.ArrayStride, 8);
+        }
+
+        uint block = _s.NewId();
+        SpirvModule.Put(_s.Types, Op.TypeStruct, block, arr);
+        _s.SetInfo(block, TypeInfoKind.Struct, arr);
+        _s.Decorate(block, Dec.Block);
+        _s.MemberDecorate(block, 0, Dec.Offset, 0);
+        if (_o.KeepNames)
+        {
+            _s.Name(block, "type.RWByteAddressBuffer.u64");
+            _s.MemberName(block, 0, "data");
+        }
+
+        uint id = _s.NewId();
+        SpirvModule.Put(_s.Types, Op.Variable, PointerTo(Sc.StorageBuffer, block), id, Sc.StorageBuffer);
+        _s.Decorate(id, Dec.DescriptorSet, (uint)(g.Set ?? 0));
+        _s.Decorate(id, Dec.Binding, (uint)(g.Binding ?? 0));
+        _s.Decorate(id, Dec.Aliased);
+        _s.Decorate(_globalIds[g], Dec.Aliased);
+        if (_o.KeepNames && !string.IsNullOrEmpty(g.Name))
+        {
+            _s.Name(id, g.Name + "_u64");
+        }
+
+        _wideViewIds.Add(id);
+        return _wideViews[g] = (id, block);
     }
 }

@@ -144,6 +144,8 @@ internal sealed partial class WgslEmitter
                 break;
             }
 
+            case Opcode.Store when i.Operands[0] is GlobalVariable dropped && _droppedOutputs.Contains(dropped):
+                break;
             case Opcode.Store:
             {
                 var m = MemOf(i.Operands[0]);

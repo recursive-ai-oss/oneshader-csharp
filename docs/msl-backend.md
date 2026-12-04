@@ -35,7 +35,7 @@ The same module and options always give the same text. Unsupported constructs ar
   fragment outputs use `[[color(n)]]`, `[[depth(any)]]` (`[[depth(greater)]]` for `SV_DepthGreaterEqual`, `[[depth(less)]]` for `SV_DepthLessEqual`), `[[sample_mask]]`. `SV_VertexID`/`SV_InstanceID` are
   `[[vertex_id]]` and `[[instance_id]]`, which on Metal already include the draw's base vertex and base instance, as
   `VertexIndex`/`InstanceIndex` do in the SPIR-V target (`tools/metal-runner/probe-draw-ids.swift` shows it). Clip distances are
-  `[[clip_distance]]`. Clip-space Y points up in Metal and down in Vulkan: flip with the viewport, the shader does not.
+  `[[clip_distance]]`; `[[vk::builtin("PointSize")]]` becomes a float member with `[[point_size]]`. Clip-space Y points up in Metal and down in Vulkan: flip with the viewport, the shader does not.
 - **Textures.** Textures used with comparison sampling become `depth*` types. Read-write textures get `read`, `write`
   or `read_write` access from their use. Array layers are split from the coordinate. Comparison samplers need their
   compare function set on the host sampler. Metal's 1D and 1D-array textures have no level-of-detail option on `sample`,
@@ -91,7 +91,7 @@ entry point reads are declared.
 
 `half`, `short`, `ushort`, `long` and `ulong` are the native MSL types (with `Enable16BitTypes`; without it `half` and min-precision are 32-bit).
 The only 64-bit atomics are `atomic_max_explicit` and `atomic_min_explicit` on an `atomic_ulong` in device memory, returning void (MSL
-spec 6.16.4.6, Apple silicon); the backend emits exactly that for unsigned `InterlockedMax`/`InterlockedMin` on a buffer whose result is unused. Any other 64-bit
+spec 6.16.4.6, Apple silicon); the backend emits exactly that for unsigned `InterlockedMax`/`InterlockedMin` (and `InterlockedMax64`/`InterlockedMin64` on a `RWByteAddressBuffer`) on a buffer whose result is unused. Any other 64-bit
 atomic, any use of `double`, and 64-bit integer vectors in buffers (no packed long vectors) are errors (OSH5102) at the line of the first use. Min-precision
 `RelaxedPrecision` has no MSL equivalent: values are computed in 32 bits.
 

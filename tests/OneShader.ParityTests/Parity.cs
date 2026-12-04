@@ -23,8 +23,7 @@ public static class Parity
     /// <summary>Compiles the case's entry points with <paramref name="compiler"/> and runs it on the GPU.</summary>
     public static RunResult Run(VkContext ctx, CaseModel model, CaseData data, ParityCompiler compiler, bool yUp = false)
     {
-        string source = Path.Combine(Tools.CorpusDir, model.Shader);
-        string compiled = model.Witness is { } witness && !compiler.Name.StartsWith("oneshader", StringComparison.Ordinal) ? Path.Combine(Tools.CorpusDir, witness) : source;
+        string source = Path.Combine(Tools.CorpusDir, ReferenceEquals(compiler, ParityCompilers.Reference) && model.ReferenceShader is { } alt ? alt : model.Shader);
         if (model.Specs.Count > 0 && compiler.Name.EndsWith("wgsl", StringComparison.Ordinal))
         {
             // The naga command-line tool writes pipeline-overridable constants into SPIR-V as plain constants at their defaults; the browser run covers overrides.
@@ -39,7 +38,7 @@ public static class Parity
         }
 
         return VkRunner.Run(ctx, model, data, (entry, stage) =>
-            compiler.Compile(new ShaderRequest(compiled, entry, stage, model.Defines)), yUp, SpecOverrides.VulkanFor(model, source));
+            compiler.Compile(new ShaderRequest(source, entry, stage, model.Defines)), yUp, SpecOverrides.VulkanFor(model, source));
     }
 
     /// <summary>A copy of <paramref name="model"/> whose push-constant bytes are an ordinary uniform buffer at the slot the WGSL backend reports.</summary>
@@ -57,7 +56,7 @@ public static class Parity
             });
         var push = result.Reflection is { PushConstants.Count: > 0 } r ? r.PushConstants[0] : throw new InvalidOperationException("the shader has no push-constant block in its WGSL reflection");
         var slot = push.Slots.First(s => s.Target == CompileTarget.Wgsl);
-        var copy = new CaseModel { Name = model.Name, Shader = model.Shader, Witness = model.Witness, FloatTolerance = model.FloatTolerance, Graphics = model.Graphics };
+        var copy = new CaseModel { Name = model.Name, Shader = model.Shader, ReferenceShader = model.ReferenceShader, FloatTolerance = model.FloatTolerance, Graphics = model.Graphics };
         copy.Defines.AddRange(model.Defines);
         copy.Specs.AddRange(model.Specs);
         copy.Dispatches.AddRange(model.Dispatches);

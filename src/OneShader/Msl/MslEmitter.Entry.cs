@@ -649,6 +649,8 @@ internal sealed partial class MslEmitter
         {
             case BuiltIn.Position when stage == ShaderStage.Vertex:
                 return type + " " + member + " [[position]];";
+            case BuiltIn.PointSize when stage == ShaderStage.Vertex:
+                return "float " + member + " [[point_size]];";
             case BuiltIn.Layer when stage == ShaderStage.Vertex:
                 return "uint " + member + " [[render_target_array_index]];";
             case BuiltIn.ViewportIndex when stage == ShaderStage.Vertex:

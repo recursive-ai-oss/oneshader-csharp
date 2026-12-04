@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Written for this repository: a local resource variable chosen by a branch: a conditional initializer, an if and else that assign it,
 // an if with no else, a nested if, a sampler picked the same way, and a call that passes the variable on. DXC refuses these forms, so
-// resource_select_witness.hlsl spells the same computation out for the reference side of the comparison.
+// resource_select_reference.hlsl spells the same computation out for the reference side of the comparison.
 StructuredBuffer<uint> A : register(t0);
 StructuredBuffer<uint> B : register(t1);
 Texture2D<float4> T0 : register(t2);

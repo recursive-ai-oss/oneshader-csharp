@@ -421,6 +421,27 @@ internal sealed partial class Checker
     };
 
     /// <summary>Warns about attributes that are not understood; the ones the compiler uses are listed in the callers.</summary>
+    /// <summary>
+    /// The built-in named by <c>[[vk::builtin("...")]]</c> among <paramref name="attrs"/>, or null. Only PointSize is supported; any other
+    /// name is reported here.
+    /// </summary>
+    private string? BuiltinAttribute(IReadOnlyList<AttributeSyntax> attrs)
+    {
+        if (FindAttribute(attrs, "vk::builtin") is not { } a)
+        {
+            return null;
+        }
+
+        string? name = StringAttributeArg(a, 0);
+        if (name == "PointSize")
+        {
+            return name;
+        }
+
+        Err(SemanticCodes.Unsupported, "[[vk::builtin(" + (name is null ? "..." : "\"" + name + "\"") + ")]] is not supported: only \"PointSize\" is. Use the SV_ semantics for the other system values.", a.Span);
+        return null;
+    }
+
     private void CheckAttributes(IReadOnlyList<AttributeSyntax> attrs, params string[] used)
     {
         foreach (var a in attrs)
@@ -690,7 +711,7 @@ internal sealed partial class Checker
 
     private void DeclareFields(VariableDeclaration v, List<StructField> fields, StructInfo info, string structName, Scope? scope = null)
     {
-        CheckAttributes(v.Attributes, "vk::offset", "vk::location", "oneshader::format");
+        CheckAttributes(v.Attributes, "vk::offset", "vk::location", "oneshader::format", "vk::builtin");
         if ((v.Modifiers & Modifiers.Static) != 0)
         {
             if (scope is null)
@@ -774,6 +795,8 @@ internal sealed partial class Checker
                 location = IntAttributeArg(vkLoc, 0);
             }
 
+            string? builtinName = BuiltinAttribute(v.Attributes);
+
             string? format = null;
             var fmt = FindAttribute(v.Attributes, "oneshader::format");
             if (fmt is not null)
@@ -796,6 +819,7 @@ internal sealed partial class Checker
                 ExplicitOffset = offset,
                 Location = location,
                 VertexFormat = format,
+                BuiltinName = builtinName,
             };
             if (info.FieldIndex.ContainsKey(d.Name.Text))
             {

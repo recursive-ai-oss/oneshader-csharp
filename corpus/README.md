@@ -47,6 +47,10 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `compute/dot4_packed.hlsl` | Packed 8-bit dot products `dot4add_i8packed` / `dot4add_u8packed` on edge values (-128 x -128, 127 x 127, byte order, accumulators at the wrap point) and random words | written for this repository | MIT OR Apache-2.0 |
 | `compute/frac_tanh_edges.hlsl` | `frac` and `tanh` of zeros, infinities, NaN, the largest finite float and the smallest normal, inputs as bit patterns | written for this repository | MIT OR Apache-2.0 |
 | `compute/load_offset.hlsl` | `Texture2D.Load` with a constant texel offset at mip levels 0 and 1 | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64.hlsl` | every `RWByteAddressBuffer.Interlocked*64` method (add, min, max, and, or, xor, exchange, compare-exchange, compare-store) | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64_reference.hlsl` | the same on a `RWStructuredBuffer<uint64_t>`, which DXC compiles (the reference for the case above) | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64_minmax.hlsl` | `InterlockedMin64` / `InterlockedMax64` on a byte-address buffer with the result unused, the form Metal has | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64_minmax_reference.hlsl` | the same on a `RWStructuredBuffer<uint64_t>` (the reference for the case above) | written for this repository | MIT OR Apache-2.0 |
 | `types/byte_address_wide.hlsl` | 64-bit integers through `ByteAddressBuffer.Load<T>` / `RWByteAddressBuffer.Store<T>`: scalars, a pair and a struct mixing 32- and 64-bit members | written for this repository | MIT OR Apache-2.0 |
 | `compute/group_return_barrier.hlsl` | An early return on `SV_GroupID` against a constant-buffer limit, then a group barrier and group-shared exchange in the groups that stay (WGSL uniformity of the workgroup id) | written for this repository | MIT OR Apache-2.0 |
 | `compute/wave_reduce.hlsl` | Sixteen group reductions from `WaveActiveSum`/`Product`/`Min`/`Max`/`BitAnd`/`BitOr`/`BitXor` on uint, int, float and vector values | written for this repository | MIT OR Apache-2.0 |
@@ -57,7 +61,7 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `compute/stage_layouts.hlsl` | Constant-buffer `bool` members, `StructuredBuffer<float3>` elements, `f32tof16`/`f16tof32`, `faceforward` and `log10` in one kernel (run with the flags on and off) | written for this repository | MIT OR Apache-2.0 |
 | `compute/rem_negative.hlsl` | Signed, unsigned, vector and float remainders (`%`, `fmod`) with every sign combination, operands from a buffer so nothing folds | written for this repository | MIT OR Apache-2.0 |
 | `compute/resource_select.hlsl` | Local texture, sampler and structured-buffer variables chosen at run time: a conditional initializer, if/else and nested-if assignment, and a call that receives the chosen resource | written for this repository | MIT OR Apache-2.0 |
-| `compute/resource_select_witness.hlsl` | The same computation with every choice written out as an `if`, which DXC compiles; the reference side of the `resource_select` case | written for this repository | MIT OR Apache-2.0 |
+| `compute/resource_select_reference.hlsl` | The same computation with every choice written out as an `if`, which DXC compiles; the reference file of the `resource_select` case | written for this repository | MIT OR Apache-2.0 |
 | `compute/atomics_signed.hlsl` | Signed and unsigned `InterlockedMin`/`Max` and `InterlockedCompareExchange`/`CompareStore` on structured buffers, a byte-address buffer and group-shared memory, with and without the original value, under contention with negative values and comparands | written for this repository | MIT OR Apache-2.0 |
 | `compute/histogram.hlsl` | Luminance histogram with group-shared atomics into a read-write buffer | written for this repository | MIT OR Apache-2.0 |
 | `compute/image_filter.hlsl` | Tiled 3x3 sharpen on a `RWTexture2D` through group-shared memory | written for this repository | MIT OR Apache-2.0 |
@@ -87,6 +91,7 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `types/int64.hlsl` | 64-bit integers: wrapping arithmetic, shifts, division, conversions, atomics on a structured buffer and group-shared memory | written for this repository | MIT OR Apache-2.0 |
 | `types/int64_atomic.hlsl` | 64-bit integer scalars with unsigned `InterlockedMax` / `InterlockedMin` (result unused), the 64-bit atomic Metal has | written for this repository | MIT OR Apache-2.0 |
 | `types/matrix_shapes.hlsl` | one-row and one-column matrices (`float1xN`, `floatNx1`) in constant and structured buffers, both packings, read element by element; integer matrices in registers (casts, arithmetic, transpose, products, row indexing) | written for this repository | MIT OR Apache-2.0 |
+| `types/matrices_int_bool.hlsl` | integer and bool matrices in registers; row_major integer matrices in constant and structured buffers | written for this repository | MIT OR Apache-2.0 |
 | `types/min_precision.hlsl` | `min16float`, `min16int`, `min10float` and `half` without 16-bit types: 32-bit storage, RelaxedPrecision on SPIR-V | written for this repository | MIT OR Apache-2.0 |
 | `compute/spec_const_compute.hlsl` | Specialization constants: a bool, an int loop bound, a uint mask and a float scale, with `static const` values derived from them | written for this repository | MIT OR Apache-2.0 |
 | `2d/spec_const_pixel.hlsl` | Fullscreen triangle whose pixel shader branches on a bool specialization constant and quantizes with an int one | written for this repository | MIT OR Apache-2.0 |
@@ -145,9 +150,12 @@ written for this repository and licensed `MIT OR Apache-2.0`.
 | `prefix_sum` | `compute/prefix_sum.hlsl` | dispatch | buffers exact, CPU result |
 | `frac_tanh_edges` | `compute/frac_tanh_edges.hlsl` | dispatch, one group of 10 | buffer vs DXC, float tolerance 1e-5, NaN equals NaN |
 | `load_offset` | `compute/load_offset.hlsl` | dispatch, 16 threads, 8x8 texture with 4 mips | buffer vs DXC, float tolerance 1e-5 |
+| `byte_address_atomic64` | `types/byte_address_atomic64.hlsl` (DXC compiles `_reference.hlsl`) | dispatch, 64 threads | buffer exact vs DXC; WGSL (OSH5202) and Metal (OSH5102) refuse it |
+| `byte_address_atomic64_minmax` | `types/byte_address_atomic64_minmax.hlsl` (DXC compiles `_reference.hlsl`) | dispatch, 64 threads | buffer exact vs DXC; WGSL refuses it (OSH5202) |
 | `byte_address_wide` | `types/byte_address_wide.hlsl` | dispatch, 4 threads | buffer exact vs DXC (WGSL targets skip it: OSH5202) |
 | `wgsl_shared_rw` | `compute/shared_rw_entries.hlsl` | dispatch of the read-only entry | buffer exact, CPU result |
 | `types_matrix_shapes` | `types/matrix_shapes.hlsl` | dispatch, one thread; two constant buffers and two structured buffers filled with known floats | buffer exact vs DXC (Vulkan), which pins the byte layout of one-row and one-column matrices |
+| `types_matrices_int_bool` | `types/matrices_int_bool.hlsl` | dispatch, 4 threads; integer matrices read from and written to constant and structured buffers | buffer exact vs DXC (Vulkan) |
 | `types_half_math`, `types_int16`, `types_double_math`, `types_int64`, `types_int64_atomic`, `types_min_precision` | `types/*.hlsl` | dispatch; the first two define `ONESHADER_16BIT=1` (16-bit types on for DXC and for this compiler; the shader sees the define too) | buffers exact vs DXC; WGSL (half) and Metal (half, int16, int64_atomic) compare within the stated tolerances; `types_min_precision` is marked `relaxed` and compared on SPIR-V only |
 | `spec_const_compute`, `spec_const_compute_set` | `compute/spec_const_compute.hlsl` | dispatch, 2 groups of 16; the second sets every constant with `spec NAME : VALUE` lines | buffers exact vs DXC and vs the CPU result |
 | `spec_const_pixel`, `spec_const_pixel_set` | `2d/spec_const_pixel.hlsl` | draw; the second overrides all three constants | image, tolerance 1 |
@@ -160,7 +168,7 @@ written for this repository and licensed `MIT OR Apache-2.0`.
 | `quad_ops` | `2d/quad_ops.hlsl` | fullscreen triangle, 64x64 | image, tolerance 2 |
 | `atomics_signed` | `compute/atomics_signed.hlsl` | dispatch, 4 groups of 64 | buffers exact vs DXC and vs the CPU result (order-independent values that differ if a signed compare runs unsigned) |
 | `rem_negative` | `compute/rem_negative.hlsl` | dispatch, one group of 8 | buffers exact vs DXC and the CPU result (truncating remainders) |
-| `resource_select` | `compute/resource_select.hlsl` | dispatch, one group of 16 | buffer vs the witness shader compiled by DXC (the reference side), float tolerance 8e-3 |
+| `resource_select` | `compute/resource_select.hlsl` (DXC compiles `_reference.hlsl`) | dispatch, one group of 16 | buffer vs the reference file compiled by DXC, float tolerance 8e-3 |
 | `histogram` | `compute/histogram.hlsl` | dispatch | buffer exact, CPU result |
 | `image_filter` | `compute/image_filter.hlsl` | dispatch | image, CPU result within one 8-bit step |
 | `particles` | `compute/particles.hlsl` | 3 dispatches | buffer bit-exact between compilers, CPU result within 1e-4 relative |
@@ -204,6 +212,7 @@ for `expect-error` probes, a diagnostic). Each carries the same SPDX header and 
 | `probes/cbuffer_member_name.hlsl` | A constant buffer and one of its members share a name. |
 | `probes/clip_distance.hlsl` | SV_ClipDistance outputs with two semantic indices. |
 | `probes/clip_distance_array.hlsl` | SV_ClipDistance as an array member. |
+| `probes/point_size.hlsl` | A vertex output marked `[[vk::builtin("PointSize")]]`: the PointSize built-in, `[[point_size]]`, or left out in WGSL. |
 | `probes/cull_distance.hlsl` | An SV_CullDistance output. |
 | `probes/faceforward.hlsl` | The faceforward intrinsic. |
 | `probes/gather_cmp.hlsl` | Texture2D.GatherCmp on a depth texture. |

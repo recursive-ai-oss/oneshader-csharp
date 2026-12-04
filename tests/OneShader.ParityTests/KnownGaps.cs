@@ -90,10 +90,21 @@ public static class KnownGaps
     /// Runs <paramref name="check"/> (an assertion about the compiler under test). For a listed name a failure becomes a skip
     /// and a pass becomes a failure. Do any tool or device gating before calling, since a skip raised inside would count as a gap.
     /// </summary>
-    public static void Check(string name, Action check)
+    public static void Check(string name, Action check) => Check(name, true, check);
+
+    /// <summary>True when a device-scoped entry for <paramref name="name"/> applies on the current device: a driver bug rather than a compiler gap.</summary>
+    public static bool IsDriverBug(string name)
     {
         var ctx = Gpu.Context;
         var entry = Find(All, name, ctx?.DeviceName, ctx?.DriverInfo);
+        return entry is { IsUnscoped: false };
+    }
+
+    /// <summary>As <see cref="Check(string, Action)"/>, but the entry is only consulted when <paramref name="honorEntry"/> is true; otherwise the check just runs.</summary>
+    public static void Check(string name, bool honorEntry, Action check)
+    {
+        var ctx = Gpu.Context;
+        var entry = honorEntry ? Find(All, name, ctx?.DeviceName, ctx?.DriverInfo) : null;
         if (entry is null)
         {
             check();
@@ -152,10 +163,11 @@ public class KnownGapsTests
     [Fact]
     public void TheRemainderEntryIsScopedToTheNvidiaDriver()
     {
-        var e = KnownGaps.All.Single(x => x.Name == "rem_negative");
-        Assert.False(e.IsUnscoped);
-        Assert.True(e.Applies("NVIDIA GeForce RTX 4070", "595.99.02"));
-        Assert.False(e.Applies("AMD Ryzen 9 7950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)", "Mesa 25.0.7"));
-        Assert.False(e.Applies("NVIDIA GeForce RTX 4070", "590.00.00"));
+        var es = KnownGaps.All.Where(x => x.Name == "rem_negative").ToList();
+        Assert.All(es, e => Assert.False(e.IsUnscoped));
+        Assert.NotNull(KnownGaps.Find(es, "rem_negative", "NVIDIA GeForce RTX 4070", "595.99.02"));
+        Assert.NotNull(KnownGaps.Find(es, "rem_negative", "NVIDIA GeForce RTX 4070", "620.73.04"));
+        Assert.Null(KnownGaps.Find(es, "rem_negative", "AMD Ryzen 9 7950X3D 16-Core Processor (RADV RAPHAEL_MENDOCINO)", "Mesa 25.0.7"));
+        Assert.Null(KnownGaps.Find(es, "rem_negative", "NVIDIA GeForce RTX 4070", "590.00.00"));
     }
 }

@@ -43,8 +43,8 @@ public partial class ReflectionVsDxcTests
         Assert.SkipUnless(dxc is not null && dis is not null, "dxc or spirv-dis is not installed");
         var r = FrontendCorpusTests.Run(File.ReadAllText(path), Path.GetFileName(path));
         Assert.NotNull(r.Reflection);
-        // A shader DXC refuses as written has a spelled-out twin (NAME_witness.hlsl) that it compiles.
-        string twin = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "_witness.hlsl");
+        // A shader DXC refuses as written has a reference file (NAME_reference.hlsl) that it compiles.
+        string twin = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "_reference.hlsl");
         string dxcPath = File.Exists(twin) ? twin : path;
         string dir = Path.Combine(Path.GetTempPath(), "osh-u4r-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
