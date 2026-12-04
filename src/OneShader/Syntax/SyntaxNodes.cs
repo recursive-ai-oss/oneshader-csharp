@@ -704,6 +704,9 @@ public sealed class Declarator(SourceSpan span, Identifier name, IReadOnlyList<E
     /// <summary>The initializer after <c>=</c>, or null.</summary>
     public Expression? Initializer { get; } = initializer;
 
+    /// <summary>The width after <c>:</c> of a struct member written as a bit-field (<c>uint a : 3;</c>), or null.</summary>
+    public Expression? BitWidth { get; init; }
+
     /// <summary>The declared type including array dimensions; set by semantic analysis.</summary>
     public HlslType? Type { get; set; }
 
@@ -814,6 +817,9 @@ public sealed class StructDeclaration(SourceSpan span, IReadOnlyList<AttributeSy
     /// <summary>Fields (<see cref="VariableDeclaration"/>), methods (<see cref="FunctionDeclaration"/>), nested typedefs.</summary>
     public IReadOnlyList<Declaration> Members { get; } = members;
 
+    /// <summary>True for <c>struct Name;</c>, a declaration without a body that a later definition completes.</summary>
+    public bool IsForwardDeclaration { get; init; }
+
     /// <summary>The struct type; set by semantic analysis.</summary>
     public StructType? Resolved { get; set; }
 
@@ -897,6 +903,13 @@ public sealed class NamespaceDeclaration(SourceSpan span, IReadOnlyList<Attribut
 
     /// <summary>The declarations inside.</summary>
     public IReadOnlyList<Declaration> Members { get; } = members;
+}
+
+/// <summary><c>using namespace Name;</c>.</summary>
+public sealed class UsingNamespaceDeclaration(SourceSpan span, IReadOnlyList<AttributeSyntax> attributes, QualifiedName name) : Declaration(span, attributes)
+{
+    /// <summary>The namespace whose names become visible.</summary>
+    public QualifiedName Name { get; } = name;
 }
 
 /// <summary>

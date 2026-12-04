@@ -224,6 +224,20 @@ internal sealed partial class Checker
             return CallOverloaded(c.Span, name, mg, c.Arguments, memberArgs, info, c.TemplateArguments, recv);
         }
 
+        if (_fn?.Owner is { } thisOwner && _fn.ThisSymbol is not null && ne.Name.Parts.Count == 2 && !ne.Name.IsGlobal
+            && _scope.Lookup(ne.Name.Parts[0].Text) is TypeSymbol { Type: StructType qualifier }
+            && (ReferenceEquals(thisOwner, qualifier) || thisOwner.IsDerivedFrom(qualifier))
+            && FindMethodGroup(qualifier, name, out var qholder) is { } qg)
+        {
+            // Base::name(...) inside a member function calls that struct's version of the function on this object,
+            // even when the derived struct declares a function of the same name that hides it.
+            var qargs = CheckArgs(c);
+            var self = new ThisExpression(ne.Span);
+            CheckExpr(self);
+            var qrecv = BuildBaseAccess(self, thisOwner, qholder, ne.Span);
+            return CallOverloaded(c.Span, name, qg, c.Arguments, qargs, info, c.TemplateArguments, qrecv);
+        }
+
         if (ne.Name.Parts.Count == 2 && !ne.Name.IsGlobal && _scope.Lookup(ne.Name.Parts[0].Text) is TypeSymbol { Type: CooperativeMatrixType staticOwner })
         {
             return CheckCooperativeStaticByName(c, ne, staticOwner, info);
@@ -315,15 +329,16 @@ internal sealed partial class Checker
 
         if (target is StructType st)
         {
-            if (args.Count != st.Fields.Count)
+            var memberTypes = LogicalMemberTypes(st);
+            if (args.Count != memberTypes.Count)
             {
-                Err(SemanticCodes.ArgumentCount, "The struct '" + st.Name + "' has " + Num(st.Fields.Count) + " members but " + Num(args.Count) + " values were given.", span);
+                Err(SemanticCodes.ArgumentCount, "The struct '" + st.Name + "' has " + Num(memberTypes.Count) + " members but " + Num(args.Count) + " values were given.", span);
                 return HlslType.Error;
             }
 
             for (int i = 0; i < args.Count; i++)
             {
-                CheckConvertible(args[i], st.Fields[i].Type);
+                CheckConvertible(args[i], memberTypes[i]);
             }
 
             return target;
