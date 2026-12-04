@@ -83,6 +83,14 @@ internal sealed partial class WgslEmitter
     private readonly Dictionary<IrFunction, string> _fnNames = [];
     private readonly List<IrFunction> _functions = [];
     private readonly HashSet<GlobalVariable> _reachableGlobals = [];
+
+    /// <summary>
+    /// Point-size outputs that are only ever written, directly. WGSL has no point size, so they get no variable and their
+    /// stores are not emitted (the stored value is an ordinary value of the body, already evaluated).
+    /// </summary>
+    private readonly HashSet<GlobalVariable> _droppedOutputs = [];
+
+    private readonly HashSet<GlobalVariable> _pointSizeUsedOtherwise = [];
     private readonly HashSet<GlobalVariable> _atomicWorkgroup = [];
     private bool _usesDerivatives;
     private bool _usesSubgroups;
@@ -216,10 +224,15 @@ internal sealed partial class WgslEmitter
                         _d.Warning(WgslCodes.PreciseNotHonoured, "'precise' arithmetic is compiled, but WGSL cannot forbid a multiply-add being fused or a sum being reordered, so the result may differ in the last bits from the other targets. Use 'fma' where the exact rounding matters, or leave WGSL out of the targets for this shader.", i.Span);
                     }
 
-                    foreach (var op in i.Operands)
+                    for (int k = 0; k < i.Operands.Count; k++)
                     {
-                        if (op is GlobalVariable g)
+                        if (i.Operands[k] is GlobalVariable g)
                         {
+                            if (g.BuiltIn == BuiltIn.PointSize && !(i.Op == Opcode.Store && k == 0))
+                            {
+                                _pointSizeUsedOtherwise.Add(g);
+                            }
+
                             _reachableGlobals.Add(g);
                         }
                     }
@@ -245,6 +258,13 @@ internal sealed partial class WgslEmitter
 
         foreach (var g in _ep.Outputs)
         {
+            if (g.BuiltIn == BuiltIn.PointSize && !_pointSizeUsedOtherwise.Contains(g))
+            {
+                _droppedOutputs.Add(g);
+                _reachableGlobals.Remove(g);
+                continue;
+            }
+
             _reachableGlobals.Add(g);
         }
 

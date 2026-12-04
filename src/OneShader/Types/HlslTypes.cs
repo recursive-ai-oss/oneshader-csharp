@@ -573,6 +573,9 @@ public sealed class StructField
 
     /// <summary>A vertex format name written as <c>[[oneshader::format("unorm8x4")]]</c>, or null when the format follows the type.</summary>
     public string? VertexFormat { get; init; }
+
+    /// <summary>The built-in named by <c>[[vk::builtin("...")]]</c> on this member (only "PointSize" is supported), or null.</summary>
+    public string? BuiltinName { get; init; }
 }
 
 /// <summary>A struct or class. Compared by identity: two structs with the same name are different types.</summary>
