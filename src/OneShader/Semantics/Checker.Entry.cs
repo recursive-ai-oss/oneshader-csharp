@@ -329,7 +329,7 @@ internal sealed partial class Checker
                 }
             }
 
-            Flatten(entry, entry.Outputs, f.ReturnType, "", sem, [], -1, true, Interpolation.Default, null, null, nameSpan, 0);
+            Flatten(entry, entry.Outputs, f.ReturnType, "", sem, [], -1, true, Interpolation.Default, null, null, nameSpan, 0, BuiltinAttribute(d.Attributes));
         }
 
         ClassifyAndAssign(entry);
@@ -491,6 +491,12 @@ internal sealed partial class Checker
             foreach (var v in list)
             {
                 var bi = BuiltInFor(v, stage, outputs, out bool valid, out int? targetIndex);
+                if (!valid && v.BuiltinName is not null)
+                {
+                    Err(SemanticCodes.BadAttribute, "[[vk::builtin(\"" + v.BuiltinName + "\")]] on '" + v.Name + "' is not valid as a " + stageName + " shader " + (outputs ? "output" : "input") + ": point size is only a vertex shader output. Remove the attribute, or make it an 'out' parameter, a result or an output struct member of a vertex shader.", v.Span);
+                    continue;
+                }
+
                 if (!valid)
                 {
                     Err(SemanticCodes.BadSemantic, "The semantic '" + v.Semantic + "' of '" + v.Name + "' is not valid as a " + stageName + " shader " + (outputs ? "output" : "input") + ".", v.Span);
@@ -502,7 +508,7 @@ internal sealed partial class Checker
                 {
                     if (BuiltInTypeProblem(v, bi) is { } problem)
                     {
-                        Err(SemanticCodes.BadSemantic, "'" + v.Name + "' has the semantic " + v.Semantic + ", which needs " + problem + ", not '" + v.Type + "'.", v.Span);
+                        Err(v.BuiltinName is not null ? SemanticCodes.BadAttribute : SemanticCodes.BadSemantic, "'" + v.Name + "' has the semantic " + v.Semantic + ", which needs " + problem + ", not '" + v.Type + "'.", v.Span);
                         continue;
                     }
 

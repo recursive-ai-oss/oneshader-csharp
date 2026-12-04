@@ -35,7 +35,7 @@ The same module and options always give the same text. Unsupported constructs ar
   fragment outputs use `[[color(n)]]`, `[[depth(any)]]` (`[[depth(greater)]]` for `SV_DepthGreaterEqual`, `[[depth(less)]]` for `SV_DepthLessEqual`), `[[sample_mask]]`. `SV_VertexID`/`SV_InstanceID` are
   `[[vertex_id]]` and `[[instance_id]]`, which on Metal already include the draw's base vertex and base instance, as
   `VertexIndex`/`InstanceIndex` do in the SPIR-V target (`tools/metal-runner/probe-draw-ids.swift` shows it). Clip distances are
-  `[[clip_distance]]`; `[[vk::builtin("PointSize")]]` becomes a float member with `[[point_size]]`. Clip-space Y points up in Metal and down in Vulkan: flip with the viewport, the shader does not.
+  `[[clip_distance]]`; `[[vk::builtin("PointSize")]]` (on a member, an `out` parameter or the entry function) becomes a float member with `[[point_size]]`. Clip-space Y points up in Metal and down in Vulkan: flip with the viewport, the shader does not.
 - **Textures.** Textures used with comparison sampling become `depth*` types. Read-write textures get `read`, `write`
   or `read_write` access from their use. Array layers are split from the coordinate. Comparison samplers need their
   compare function set on the host sampler. Metal's 1D and 1D-array textures have no level-of-detail option on `sample`,
