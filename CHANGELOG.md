@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.2]
+
 - Tool package: `oneshader` now runs on any newer major .NET (roll forward to the latest major), so a machine with only .NET 11 or later can run it; before, it refused to start without a .NET 10 runtime. The package asks for .NET 10.0.0 or later rather than the patch of the SDK that built it. The NativeAOT single-file binary is unchanged.
 - Fixed (MSL): reading an `RWBuffer<T>` or `RWTexture` element after the same thread wrote it (`R[i] = v; R[i] += 7;`) returned the old value. Stores to read-write textures are now followed by `fence()`. WGSL needs nothing: its read-write storage textures already show an invocation its own earlier stores.
 - Fixed: a malformed number such as `1lul` now gives only the OSH0103 error at the literal; the compiler no longer adds a second "expected an expression" error after it.
@@ -171,6 +173,7 @@ First preview.
 - MSBuild integration: `*.hlsl` compiled during `dotnet build`, errors on the HLSL line, embedded SPIR-V and generated C# structs, vertex inputs and binding constants.
 - Known limits: SPIR-V only; single resources only (no resource arrays); no templates, member functions, operator overloads or wave intrinsics yet; `dotnet build` only.
 
+[1.7.2]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.2
 [1.7.1]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.1
 [1.7.0]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.0
 [1.6.1]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.6.1
