@@ -83,6 +83,29 @@ public class ResourceAndBackendFixTests
     }
 
     [Fact]
+    public void ReadWriteTextureStoresAreFencedBeforeLaterReads()
+    {
+        const string src = """
+            RWBuffer<uint> RU : register(u0);
+            RWTexture2D<float4> T : register(u1);
+            RWBuffer<uint> W : register(u2);
+            [shader("compute")] [numthreads(8, 1, 1)]
+            void CSMain(uint3 id : SV_DispatchThreadID)
+            {
+                RU[id.x] = 5u;
+                RU[id.x] += 7u;
+                T[id.xy] = 1.0f;
+                T[id.xy] += 2.0f;
+                W[id.x] = 1u;
+            }
+            """;
+        string msl = Text(src, CompileTarget.Msl);
+        Assert.Contains("RU.fence();", msl);
+        Assert.Contains("T.fence();", msl);
+        Assert.DoesNotContain("W.fence();", msl); // write-only: access::write has no fence()
+    }
+
+    [Fact]
     public void RwBufferWritesInWgslGiveTheTypedBufferDiagnosticOnly()
     {
         var r = Build(TypedWrites, CompileTarget.Wgsl);

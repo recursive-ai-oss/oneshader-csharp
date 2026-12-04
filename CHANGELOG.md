@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed (MSL): reading an `RWBuffer<T>` or `RWTexture` element after the same thread wrote it (`R[i] = v; R[i] += 7;`) returned the old value. Stores to read-write textures are now followed by `fence()`. WGSL needs nothing: its read-write storage textures already show an invocation its own earlier stores.
 - Fixed: a malformed number such as `1lul` now gives only the OSH0103 error at the literal; the compiler no longer adds a second "expected an expression" error after it.
 
 - Fixed: writing an element of an `RWBuffer<T>` (`R[i] = v`, `R[i] += v`, `R[i].xy = v`, `R[i]++`) failed with the internal error OSH0399 on every target. These writes now compile for SPIR-V and MSL, like the same forms on `RWTexture2D` (which also gain component writes such as `T[p].x = v`); WGSL still refuses `RWBuffer` with OSH5202.

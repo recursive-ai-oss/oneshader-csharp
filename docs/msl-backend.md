@@ -42,7 +42,8 @@ The same module and options always give the same text. Unsupported constructs ar
   so `SampleLevel` on them samples the base level and the level argument is dropped (use a 2D texture of height 1 when other
   levels matter). `Load` with a constant texel offset adds the offset to the coordinate (the array layer is not offset).
   Typed buffers (`RWBuffer<T>`) are `texture_buffer`s: `RV[i] = v`, compound assignment, `RV[i].x = v` and `++` are a
-  `read`/`write` pair; atomics on them need Metal 3.1 like atomics on any texel (OSH5102 at 2.4).
+  `read`/`write` pair, and every store to a `read_write` texture or typed buffer is followed by `fence()` so the thread
+  reads its own write back (without it Metal may return the old texel); write-only ones have no fence. Atomics on them need Metal 3.1 like atomics on any texel (OSH5102 at 2.4).
 - **Math.** `frac(x)` is `x - floor(x)` (Metal's `fract` clamps to just under 1, which turns an infinity into 0.99999994 where HLSL
   gives NaN). `tanh(x)` returns the sign of `x` once `|x|` passes 10 (5 for half), because Metal's `tanh` gives NaN for large positive
   arguments; NaN still gives NaN.

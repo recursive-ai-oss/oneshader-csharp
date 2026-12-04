@@ -646,6 +646,14 @@ internal sealed partial class MslEmitter
                 }
 
                 W(h + ".write(" + string.Join(", ", args) + ");");
+                if (rt.IsReadWrite && RootGlobal(o[0]) is { } fg && _res.TryGetValue(fg, out var fr) && fr.Read && fr.Write)
+                {
+                    // MSL texture fence: a thread sees its own write to a read_write texture in a later read only after
+                    // fence(). Fencing every store of a texture that is also read is the simple correct rule; write-only
+                    // textures are declared access::write, which has no fence().
+                    W(h + ".fence();");
+                }
+
                 break;
             }
 
