@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Docs: the WGSL page no longer lists integer and bool matrices as unsupported (they compile since 1.7.2); the README known issue for signed `%` with a negative operand also names NVIDIA driver 620.73.04; the tool README says it runs on .NET 10 or any later runtime.
 ## [1.7.2]
 
 - Tool package: `oneshader` now runs on any newer major .NET (roll forward to the latest major), so a machine with only .NET 11 or later can run it; before, it refused to start without a .NET 10 runtime. The package asks for .NET 10.0.0 or later rather than the patch of the SDK that built it. The NativeAOT single-file binary is unchanged.

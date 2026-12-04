@@ -147,7 +147,7 @@ generated code follow [Semantic Versioning](https://semver.org/); the
 
 ### Known issues
 
-- Signed `%` with a negative operand returns the unsigned remainder on NVIDIA driver 595.99.02 (seen on an RTX 4070): `-5 % 3` gives 2, and `5 % -3` gives 5. This is a driver issue and affects SPIR-V from any compiler, DXC included. The SPIR-V OneShader emits is correct (`OpSRem`, as DXC emits), and other drivers (RADV, llvmpipe) return the truncating result.
+- Signed `%` with a negative operand returns the unsigned remainder on NVIDIA drivers 595.99.02 and 620.73.04 (seen on an RTX 4070): `-5 % 3` gives 2, and `5 % -3` gives 5. This is a driver issue and affects SPIR-V from any compiler, DXC included. The SPIR-V OneShader emits is correct (`OpSRem`, as DXC emits), and other drivers (RADV, llvmpipe) return the truncating result.
 
 ## Where to go
 
