@@ -1,0 +1,6 @@
+# Forward-declared struct, using namespace, a scalar cast to a struct and a qualified base call, on four inputs.
+case lang_declaration_forms
+shader lang/declaration_forms.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : 0u 1u 7u 250u
+storage 0 1 out size=256

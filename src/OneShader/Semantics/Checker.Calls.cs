@@ -142,7 +142,7 @@ internal sealed partial class Checker
     private static readonly string[] OtherBuiltins =
     [
         "dot", "length", "distance", "normalize", "cross", "reflect", "refract", "faceforward", "all", "any", "determinant",
-        "mul", "transpose", "mad", "sign", "fmod", "asfloat", "asint", "asuint", "asdouble", "asfloat16", "asint16", "asuint16", "clip", "select", "sincos", "modf", "frexp",
+        "mul", "transpose", "mad", "sign", "fmod", "asfloat", "asint", "asuint", "asdouble", "asfloat16", "asint16", "asuint16", "clip", "select", "and", "or", "sincos", "modf", "frexp",
         "NonUniformResourceIndex", "countbits", "reversebits", "firstbithigh", "firstbitlow", "f16tof32", "f32tof16", "dot4add_i8packed", "dot4add_u8packed",
     ];
 
@@ -222,6 +222,20 @@ internal sealed partial class Checker
             }
 
             return CallOverloaded(c.Span, name, mg, c.Arguments, memberArgs, info, c.TemplateArguments, recv);
+        }
+
+        if (_fn?.Owner is { } thisOwner && _fn.ThisSymbol is not null && ne.Name.Parts.Count == 2 && !ne.Name.IsGlobal
+            && _scope.Lookup(ne.Name.Parts[0].Text) is TypeSymbol { Type: StructType qualifier }
+            && (ReferenceEquals(thisOwner, qualifier) || thisOwner.IsDerivedFrom(qualifier))
+            && FindMethodGroup(qualifier, name, out var qholder) is { } qg)
+        {
+            // Base::name(...) inside a member function calls that struct's version of the function on this object,
+            // even when the derived struct declares a function of the same name that hides it.
+            var qargs = CheckArgs(c);
+            var self = new ThisExpression(ne.Span);
+            CheckExpr(self);
+            var qrecv = BuildBaseAccess(self, thisOwner, qholder, ne.Span);
+            return CallOverloaded(c.Span, name, qg, c.Arguments, qargs, info, c.TemplateArguments, qrecv);
         }
 
         if (ne.Name.Parts.Count == 2 && !ne.Name.IsGlobal && _scope.Lookup(ne.Name.Parts[0].Text) is TypeSymbol { Type: CooperativeMatrixType staticOwner })
@@ -315,15 +329,16 @@ internal sealed partial class Checker
 
         if (target is StructType st)
         {
-            if (args.Count != st.Fields.Count)
+            var memberTypes = LogicalMemberTypes(st);
+            if (args.Count != memberTypes.Count)
             {
-                Err(SemanticCodes.ArgumentCount, "The struct '" + st.Name + "' has " + Num(st.Fields.Count) + " members but " + Num(args.Count) + " values were given.", span);
+                Err(SemanticCodes.ArgumentCount, "The struct '" + st.Name + "' has " + Num(memberTypes.Count) + " members but " + Num(args.Count) + " values were given.", span);
                 return HlslType.Error;
             }
 
             for (int i = 0; i < args.Count; i++)
             {
-                CheckConvertible(args[i], st.Fields[i].Type);
+                CheckConvertible(args[i], memberTypes[i]);
             }
 
             return target;
@@ -489,6 +504,26 @@ internal sealed partial class Checker
 
                 u = NarrowDouble(c, name, u);
                 info.Builtin = new BuiltinCall { Kind = BuiltinKind.Op, Op = Opcode.Rem, Name = name, ParamTypes = Fill(u, 2), Result = u };
+                result = u;
+                return true;
+            }
+
+            case "and" or "or":
+            {
+                // HLSL 2021: component-wise && and || on bool scalars, vectors and matrices (both operands always evaluate).
+                if (!ArityOk(c, name, 2) || AnyError(at))
+                {
+                    return true;
+                }
+
+                var u = Unify(c, name, at, false);
+                if (u is null)
+                {
+                    return true;
+                }
+
+                u = TypeOps.Reshape(u, ScalarType.Bool);
+                info.Builtin = new BuiltinCall { Kind = BuiltinKind.Op, Op = name == "and" ? Opcode.LogicalAnd : Opcode.LogicalOr, Name = name, ParamTypes = Fill(u, 2), Result = u };
                 result = u;
                 return true;
             }
@@ -809,6 +844,8 @@ internal sealed partial class Checker
                 if (_fn is not null)
                 {
                     _fn.Discards = true;
+                    _fn.DiscardSpan ??= c.Span;
+                    _fn.DiscardName = "clip";
                 }
 
                 return true;

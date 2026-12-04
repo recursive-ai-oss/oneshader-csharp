@@ -37,12 +37,35 @@ internal sealed partial class Checker
     private static int FlatSum(StructType st)
     {
         int n = 0;
-        foreach (var f in st.Fields)
+        foreach (var t in LogicalMemberTypes(st))
         {
-            n += FlatCount(f.Type);
+            n += FlatCount(t);
         }
 
         return n;
+    }
+
+    /// <summary>The types of the members as written: the storage unit of a bit-field run stands for each bit-field in it.</summary>
+    private static List<HlslType> LogicalMemberTypes(StructType st)
+    {
+        var list = new List<HlslType>(st.Fields.Count);
+        int next = 0;
+        for (int i = 0; i < st.Fields.Count; i++)
+        {
+            if (st.BitFields is { } bits && next < bits.Count && bits[next].UnitIndex == i)
+            {
+                while (next < bits.Count && bits[next].UnitIndex == i)
+                {
+                    list.Add(bits[next++].Type);
+                }
+            }
+            else
+            {
+                list.Add(st.Fields[i].Type);
+            }
+        }
+
+        return list;
     }
 
     /// <summary>Length of an unsized array initialized from a list: flat values fill elements in order, so the count is not the number of list items.</summary>
@@ -170,14 +193,14 @@ internal sealed partial class Checker
         switch (s)
         {
             case StructType st:
-                foreach (var f in st.Fields)
+                foreach (var t in LogicalMemberTypes(st))
                 {
                     if (c.Exhausted)
                     {
                         break;
                     }
 
-                    CheckInitSlot(c, f.Type);
+                    CheckInitSlot(c, t);
                 }
 
                 break;

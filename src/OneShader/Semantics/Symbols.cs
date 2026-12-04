@@ -95,8 +95,14 @@ public static class SemanticCodes
     /// <summary>A 16-bit scalar type was used without enabling 16-bit types.</summary>
     public const string SixteenBitTypesOff = "OSH0360";
 
+    /// <summary>An effect-style state block after a sampler declaration is ignored.</summary>
+    public const string IgnoredStateBlock = "OSH0368";
+
     /// <summary>A double argument is narrowed to float because the intrinsic only exists for float.</summary>
     public const string DoubleNarrowed = "OSH0361";
+
+    /// <summary>Groupshared memory is larger than a selected target guarantees (warning).</summary>
+    public const string GroupSharedTargetLimit = "OSH0369";
 
     /// <summary>A language feature the compiler does not support yet.</summary>
     public const string Unsupported = "OSH0350";
@@ -182,6 +188,9 @@ internal sealed class VariableSymbol : Symbol
     public ResourceDecl? Resource { get; set; }
 
     public ParameterDeclaration? Parameter { get; set; }
+
+    /// <summary>True when the declared type was written with a template parameter, so its type depends on the instantiation.</summary>
+    public bool DependsOnTemplateParameter { get; set; }
 
     // Lowering state.
     public IrValue? Ir { get; set; }
@@ -269,6 +278,9 @@ internal sealed class CBufferSymbol : Symbol
 
     public StructType Struct { get; }
 
+    /// <summary>True for a tbuffer, which is a read-only storage buffer rather than a uniform block.</summary>
+    public bool IsTextureBuffer { get; init; }
+
     public List<VariableSymbol> Members { get; } = [];
 
     public ResourceDecl? Resource { get; set; }
@@ -350,6 +362,11 @@ internal sealed class FunctionSymbol : Symbol
     public SourceSpan? GroupSyncSpan { get; set; }
 
     public string GroupSyncName { get; set; } = "";
+
+    /// <summary>Where the function discards the pixel (<c>discard</c> or <c>clip</c>), for the stage check.</summary>
+    public SourceSpan? DiscardSpan { get; set; }
+
+    public string DiscardName { get; set; } = "discard";
 }
 
 /// <summary>A function template: instantiated by the call that names it.</summary>
@@ -402,6 +419,9 @@ internal sealed class TypeSymbol : Symbol
     }
 
     public HlslType Type { get; }
+
+    /// <summary>True for the name a template parameter gets inside one instantiation.</summary>
+    public bool IsTemplateParameter { get; init; }
 }
 
 internal sealed class EnumeratorSymbol : Symbol
@@ -472,6 +492,47 @@ internal sealed class Scope
             {
                 return sym;
             }
+
+            if (s._usings is not null && s.LookupInUsings(name, 0) is { } viaUsing)
+            {
+                return viaUsing;
+            }
+        }
+
+        return null;
+    }
+
+    private List<Scope>? _usings;
+
+    /// <summary>Makes the names of a namespace visible here, as <c>using namespace</c> does.</summary>
+    public void AddUsing(Scope ns)
+    {
+        _usings ??= [];
+        if (!_usings.Contains(ns) && !ReferenceEquals(ns, this))
+        {
+            _usings.Add(ns);
+        }
+    }
+
+    // A using-directive can name a namespace that itself uses another; the depth stops directives that point at each other.
+    private Symbol? LookupInUsings(string name, int depth)
+    {
+        if (_usings is null || depth > 8)
+        {
+            return null;
+        }
+
+        foreach (var u in _usings)
+        {
+            if (u._map.TryGetValue(name, out var sym))
+            {
+                return sym;
+            }
+
+            if (u.LookupInUsings(name, depth + 1) is { } deeper)
+            {
+                return deeper;
+            }
         }
 
         return null;
@@ -504,6 +565,9 @@ internal sealed class ExprInfo
     public long? LiteralValue { get; set; }
 
     public bool IsLValue { get; set; }
+
+    /// <summary>For a member access that names a bit-field: the field. <see cref="FieldIndex"/> then indexes its storage unit.</summary>
+    public BitFieldMember? BitField { get; set; }
 
     /// <summary>For operators: the type both operands are converted to before the operation.</summary>
     public HlslType? OperandType { get; set; }

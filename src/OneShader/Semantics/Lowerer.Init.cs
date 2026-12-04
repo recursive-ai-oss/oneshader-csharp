@@ -38,13 +38,7 @@ internal sealed partial class Lowerer
         {
             case StructType st:
             {
-                var parts = new IrValue[st.Fields.Count];
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    parts[i] = c.Exhausted ? Constant.Zero(st.Fields[i].Type) : LowerInitSlot(c, st.Fields[i].Type);
-                }
-
-                return _b.Construct(st, parts);
+                return BuildStruct(st, t => c.Exhausted ? Constant.Zero(t) : LowerInitSlot(c, t));
             }
 
             case ArrayType at:

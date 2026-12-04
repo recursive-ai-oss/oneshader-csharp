@@ -50,6 +50,11 @@ deterministic.
 - **Constant buffers**: one blittable struct per `cbuffer` / `ConstantBuffer<T>`, named after it,
   with `[StructLayout(LayoutKind.Explicit)]`, a `uint Size` constant, and field offsets equal to the
   offsets in the compiled shader. Float vectors and matrices use `System.Numerics` types.
+- **tbuffer**: DXC turns a `tbuffer` into a read-only storage buffer, so it is a `ReadOnlyStorageBuffer` binding
+  (register class `t`) and gets a struct named after it like a `cbuffer`, with the offsets of a structured-buffer element.
+- **Bit-fields**: a struct with `uint a : 3; uint b : 5;` is laid out as DXC lays it out. Consecutive bit-fields of one
+  type share one storage unit, which appears as a single member named after the first bit-field (`a` here), so the generated
+  struct has that one field and the host packs bits itself.
 - **Bindings**: a nested `Bindings` class with, per resource, `const uint Set`, `Binding`,
   `Count` and `const ResourceKind Kind`, plus `All`, a span of `ResourceBinding` that also says
   which stages use each resource. See Resource arrays and Append and consume buffers below.

@@ -237,22 +237,39 @@ internal sealed partial class Checker
             else
             {
                 uint[] n = [1, 1, 1];
-                for (int i = 0; i < 3; i++)
+                bool sizeOk = true;
+                if (nt.Arguments.Count != 3)
                 {
-                    if (i < nt.Arguments.Count)
+                    // DXC reports a wrong count at the last argument written (or the first extra one).
+                    var at = nt.Arguments.Count == 0 ? nt.Span : nt.Arguments[Math.Min(nt.Arguments.Count - 1, 3)].Span;
+                    Err(SemanticCodes.BadAttribute, "'numthreads' takes exactly three arguments, [numthreads(x, y, z)], but " + nt.Arguments.Count.ToString(CultureInfo.InvariantCulture) + " " + (nt.Arguments.Count == 1 ? "was" : "were") + " given.", at);
+                    sizeOk = false;
+                }
+                else
+                {
+                    // Direct3D and Vulkan limits: x and y up to 1024, z up to 64, and at most 1024 threads in all.
+                    int[] max = [1024, 1024, 64];
+                    for (int i = 0; i < 3; i++)
                     {
                         int? v = IntAttributeArg(nt, i);
-                        if (v is null or <= 0 or > 1024)
+                        if (v is null)
                         {
-                            if (v is not null)
-                            {
-                                Err(SemanticCodes.BadEntryPoint, "numthreads values must be between 1 and 1024.", nt.Arguments[i].Span);
-                            }
+                            sizeOk = false;
+                        }
+                        else if (v <= 0 || v > max[i])
+                        {
+                            Err(SemanticCodes.BadEntryPoint, "numthreads " + "XYZ"[i] + " must be between 1 and " + max[i].ToString(CultureInfo.InvariantCulture) + ", but it is " + v.Value.ToString(CultureInfo.InvariantCulture) + ".", nt.Arguments[i].Span);
+                            sizeOk = false;
                         }
                         else
                         {
                             n[i] = (uint)v.Value;
                         }
+                    }
+
+                    if (sizeOk && (long)n[0] * n[1] * n[2] > 1024)
+                    {
+                        Err(SemanticCodes.BadEntryPoint, "The thread group has " + ((long)n[0] * n[1] * n[2]).ToString(CultureInfo.InvariantCulture) + " threads (" + n[0].ToString(CultureInfo.InvariantCulture) + " * " + n[1].ToString(CultureInfo.InvariantCulture) + " * " + n[2].ToString(CultureInfo.InvariantCulture) + "); the most allowed is 1024. Reduce the numthreads values.", nt.Span);
                     }
                 }
 

@@ -56,7 +56,7 @@ internal sealed partial class Checker
         };
         if (flags != BarrierFlags.None)
         {
-            if ((flags & BarrierFlags.GroupSync) != 0 && _fn is not null && _fn.GroupSyncSpan is null)
+            if ((flags & (BarrierFlags.GroupSync | BarrierFlags.GroupMemory)) != 0 && _fn is not null && _fn.GroupSyncSpan is null)
             {
                 _fn.GroupSyncSpan = c.Span;
                 _fn.GroupSyncName = name;

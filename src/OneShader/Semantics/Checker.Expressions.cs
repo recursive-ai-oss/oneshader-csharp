@@ -923,10 +923,44 @@ internal sealed partial class Checker
         return target;
     }
 
+    private static bool IsSplattable(HlslType t, int depth)
+    {
+        if (depth > 32)
+        {
+            return false;
+        }
+
+        switch (t)
+        {
+            case ScalarType or VectorType or MatrixType:
+                return true;
+            case ArrayType a:
+                return a.Length <= 4096 && IsSplattable(a.Element, depth + 1);
+            case StructType st:
+                foreach (var f in st.Fields)
+                {
+                    if (!IsSplattable(f.Type, depth + 1))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private static bool CanCast(HlslType from, HlslType to)
     {
         if (from.Equals(to))
         {
+            return true;
+        }
+
+        if (from is ScalarType && to is StructType && IsSplattable(to, 0))
+        {
+            // (S)0: the scalar is converted to every leaf member, as DXC does.
             return true;
         }
 
@@ -994,6 +1028,12 @@ internal sealed partial class Checker
                 {
                     info.FieldIndex = idx;
                     info.IsLValue = m.Target.Info?.IsLValue ?? false;
+                    if (FindBitField(st, name) is { } bitField)
+                    {
+                        info.BitField = bitField;
+                        return bitField.Type;
+                    }
+
                     return st.Fields[idx].Type;
                 }
 
@@ -1025,6 +1065,12 @@ internal sealed partial class Checker
                 {
                     info.FieldIndex = idx;
                     info.IsLValue = true;
+                    if (FindBitField(cst, name) is { } cbBitField)
+                    {
+                        info.BitField = cbBitField;
+                        return cbBitField.Type;
+                    }
+
                     return cst.Fields[idx].Type;
                 }
 
@@ -1032,6 +1078,11 @@ internal sealed partial class Checker
                 return HlslType.Error;
             }
 
+            case ScalarType when _instDepth > 0 && IsTemplateDependent(m.Target):
+                // DXC reads a member access on a value of a template parameter type as a C++ member access, so a scalar there is an error;
+                // the same swizzle on a scalar written without the parameter is accepted.
+                Err(SemanticCodes.BadMember, "The member reference base type '" + tt + "' is not a structure or union, so '." + name + "' does not name a member. The template argument is a scalar here; use a vector or struct type, or drop the member access.", m.Member.Span);
+                return HlslType.Error;
             case ScalarType or VectorType:
                 return CheckSwizzle(m, tt, info);
             case MatrixType mt:
@@ -1043,6 +1094,22 @@ internal sealed partial class Checker
                 Err(SemanticCodes.BadMember, "The type '" + tt + "' has no member '" + name + "'.", m.Member.Span);
                 return HlslType.Error;
         }
+    }
+
+    private static BitFieldMember? FindBitField(StructType st, string name)
+    {
+        if (st.BitFields is { } list)
+        {
+            foreach (var b in list)
+            {
+                if (b.Name == name)
+                {
+                    return b;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static IEnumerable<string> FieldNames(StructType st)

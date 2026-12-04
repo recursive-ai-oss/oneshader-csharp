@@ -71,6 +71,9 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `lang/loop_exits.hlsl` | guarded `continue`, `break` and `return` in `[unroll]`, `[loop]`, `while` and `do`/`while` loops, nested ifs and else arms, a switch in a loop, nested loops, helpers and an early `return` from the entry point | written for this repository | MIT OR Apache-2.0 |
 | `lang/continue_unrolled.hlsl` | guarded `continue` in nested `[unroll]` loops with a runtime bound | written for this repository, reduced from a user report | MIT OR Apache-2.0 |
 | `lang/precise_math.hlsl` | `precise` variables and functions: a multiply-add that differs when fused, `(x + y) - x`, Kahan summation | written for this repository | MIT OR Apache-2.0 |
+| `lang/bit_fields.hlsl` | Bit-fields in a structured buffer: units shared by consecutive fields of one type, wrapping writes, signed fields, compound assignment, `++` and a zero-filled local | written for this repository | MIT OR Apache-2.0 |
+| `lang/declaration_forms.hlsl` | A struct declared before its definition, `using namespace`, a scalar cast to a struct and `Base::name()` from a derived member function | written for this repository | MIT OR Apache-2.0 |
+| `lang/tbuffer.hlsl` | A tbuffer with a float3, a struct, an array and a matrix, read as globals | written for this repository | MIT OR Apache-2.0 |
 | `lang/inheritance.hlsl` | Struct inheritance: inherited members, hiding, base-typed parameters, buffers of derived structs | written for this repository | MIT OR Apache-2.0 |
 | `lang/operators.hlsl` | Member operator overloads: arithmetic, bitwise, comparison, subscript, call | written for this repository | MIT OR Apache-2.0 |
 | `lang/sizeof_static.hlsl` | sizeof constants and non-const static locals | written for this repository | MIT OR Apache-2.0 |
@@ -117,6 +120,9 @@ written for this repository and licensed `MIT OR Apache-2.0`.
 | `tonemap_aces`, `tonemap_reinhard` | `3d/tonemap.hlsl` | fullscreen draw | image, tolerance 1 |
 | `ibl_gold`, `ibl_plastic`, `ibl_sky` | `3d/ibl.hlsl` | draws with cube maps (6 faces, 5 mips) and a 2D table, trilinear sampling | float image, relative tolerance 0.001 |
 | `skinned` | `3d/skinned.hlsl` | draw, indexed, two vertex buffers, depth | image, tolerance 1 |
+| `lang_bit_fields` | `lang/bit_fields.hlsl` | dispatch, 8 threads | buffers exact vs DXC |
+| `lang_declaration_forms` | `lang/declaration_forms.hlsl` | dispatch, 4 threads | buffer exact vs DXC |
+| `lang_tbuffer` | `lang/tbuffer.hlsl` | dispatch, 4 threads | buffer exact vs DXC |
 | `lang_resource_arrays` | `lang/resource_arrays.hlsl` | dispatch, descriptor arrays (4 textures, 2 samplers, 2 buffers, 2 constant buffers) | buffer exact vs DXC |
 | `bindless_textures` | `lang/bindless_textures.hlsl` | draw, 6 instances; 5 textures and 2 samplers in unbounded arrays (`bindless` binding flags) | image, tolerance 1 (WGSL targets skip it: OSH5202) |
 | `bindless_buffers` | `lang/bindless_buffers.hlsl` | dispatch; 3 structured, 4 read-write byte-address, 2 constant and 3 byte-address buffers in unbounded arrays | buffers exact vs DXC (WGSL targets skip it: OSH5202) |
@@ -187,6 +193,8 @@ for `expect-error` probes, a diagnostic). Each carries the same SPDX header and 
 |---|---|
 | `probes/append_consume.hlsl` | AppendStructuredBuffer.Append and ConsumeStructuredBuffer.Consume with their hidden counters. |
 | `probes/array_interpolant.hlsl` | An array of float4 as a vertex output (per-cascade shadow coordinates); one location per element. |
+| `probes/bit_field_units.hlsl` | Bit-fields of several types and widths in structured buffers: which fields share a storage unit. |
+| `probes/tbuffer_layout.hlsl` | Two tbuffers, one with an explicit register. |
 | `probes/cbuffer_bool.hlsl` | A bool member of a constant buffer, stored as a 32-bit integer. |
 | `probes/cbuffer_member_name.hlsl` | A constant buffer and one of its members share a name. |
 | `probes/clip_distance.hlsl` | SV_ClipDistance outputs with two semantic indices. |

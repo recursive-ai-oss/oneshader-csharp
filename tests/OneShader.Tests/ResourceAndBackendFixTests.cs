@@ -114,6 +114,35 @@ public class ResourceAndBackendFixTests
         Assert.Contains("OSH5102", Codes(msl)); // texel atomics need Metal 3.1, as for RWTexture2D
     }
 
+    [Fact]
+    public void TypedBufferWritesAndBitFieldWritesWorkInOneFunction()
+    {
+        const string source = """
+            struct Flags { uint a : 3; uint b : 5; };
+            RWBuffer<uint> RU : register(u0);
+            RWBuffer<float4> RV : register(u1);
+            [shader("compute")] [numthreads(1, 1, 1)]
+            void CSMain(uint3 id : SV_DispatchThreadID)
+            {
+                Flags f = (Flags)0;
+                f.a = 5;
+                f.b += 3;
+                f.a++;
+                RU[id.x] = f.a;
+                RU[id.x + 1] += f.b;
+                RU[2]++;
+                RV[0].xy = float2(f.a, f.b);
+                RV[1] += float4(1, 2, 3, 4);
+            }
+            """;
+        var spirv = Build(source, CompileTarget.SpirV);
+        Assert.True(spirv.Success, string.Join("\n", spirv.Diagnostics));
+        Validate(spirv, "typed buffer and bit-field writes");
+        string msl = Text(source, CompileTarget.Msl);
+        Assert.Contains("RU.write(", msl);
+        Assert.Contains("RV.write(", msl);
+    }
+
     // ---- byte-address buffers
 
     [Fact]

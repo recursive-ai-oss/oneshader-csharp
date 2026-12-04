@@ -134,6 +134,25 @@ public sealed class CompileOptions
     /// </summary>
     public string? DebugSourceRoot { get; init; }
 
+    /// <summary>
+    /// Most IR instructions one compile may create while lowering the shader. A shader over this is error OSH0353 at the statement that crossed it,
+    /// so a hostile or generated file cannot use unbounded memory. Default 500000 (real shaders use a small fraction of that).
+    /// </summary>
+    public int MaxIrInstructions { get; init; } = 500_000;
+
+    /// <summary>
+    /// Most distinct template instantiations (functions and structs, each distinct argument list counted once) one compile may create.
+    /// Crossing it is error OSH0353 at the use that asked for one more. Default 2000.
+    /// </summary>
+    public int MaxTemplateInstantiations { get; init; } = 2000;
+
+    /// <summary>
+    /// Largest array, in bytes, a declaration may have (all dimensions multiplied, in the shader's own layout), and the same figure for
+    /// every struct and constant-buffer layout. Crossing it is error OSH0353 at the declaration. Default 1073741824 (1 GiB); each target
+    /// has a smaller limit for particular address spaces (see <c>MaxGroupSharedBytes</c>).
+    /// </summary>
+    public long MaxArrayBytes { get; init; } = 1L << 30;
+
     /// <summary>Replaces the include lookup entirely (the compile cache uses it to record what a compile read). Not part of the public API.</summary>
     internal Preprocessing.IIncludeResolver? ResolverOverride { get; init; }
 }

@@ -312,6 +312,9 @@ public sealed class ShaderCompileCache
         SpecializationOverrides = o.SpecializationOverrides,
         ResourceHeapBinding = o.ResourceHeapBinding,
         SamplerHeapBinding = o.SamplerHeapBinding,
+        MaxIrInstructions = o.MaxIrInstructions,
+        MaxTemplateInstantiations = o.MaxTemplateInstantiations,
+        MaxArrayBytes = o.MaxArrayBytes,
         ResolverOverride = resolver,
     };
 
@@ -352,6 +355,7 @@ public sealed class ShaderCompileCache
         Put(h, o.Enable16BitTypes ? "16" : "32");
         Put(h, o.Optimize ? "opt" : "noopt");
         Put(h, o.KeepNames ? "names" : "nonames");
+        Put(h, o.MaxIrInstructions.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + o.MaxTemplateInstantiations.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + o.MaxArrayBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
         Put(h, ((int)o.DebugInfo).ToString(System.Globalization.CultureInfo.InvariantCulture));
         Put(h, o.DebugSourceRoot ?? "\u0001");
         Put(h, o.SpecializationOverrides.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));

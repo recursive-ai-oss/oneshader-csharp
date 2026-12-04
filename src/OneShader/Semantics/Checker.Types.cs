@@ -419,6 +419,71 @@ internal sealed partial class Checker
     /// <summary>Nested array types are walked recursively (printing, equality, layout), so their depth is bounded.</summary>
     private const int MaxArrayDimensions = 16;
 
+    private const long ByteCeiling = 1L << 50;
+
+    private readonly Dictionary<StructType, long> _structBytes = [];
+
+    /// <summary>
+    /// Size in bytes of a value of this type as stored, counting every element and member and no padding; saturates at 2^50 so nested
+    /// dimensions and structs of structs cannot overflow. Types with no storage size (resources, samplers, unsized arrays) count 0.
+    /// </summary>
+    private long ApproxBytes(HlslType t, int depth = 0)
+    {
+        if (depth > 64)
+        {
+            return ByteCeiling;
+        }
+
+        switch (t)
+        {
+            case ScalarType s:
+                return Math.Max(4, TypeOps.BitWidth(s) / 8);
+            case VectorType v:
+                return v.Count * ApproxBytes(v.Element, depth + 1);
+            case MatrixType m:
+                return (long)m.Rows * m.Columns * ApproxBytes(m.Element, depth + 1);
+            case EnumType e:
+                return ApproxBytes(e.Underlying, depth + 1);
+            case ArrayType a:
+            {
+                long el = ApproxBytes(a.Element, depth + 1);
+                return el == 0 || a.Length == 0 ? 0 : el > ByteCeiling / a.Length ? ByteCeiling : el * a.Length;
+            }
+
+            case StructType st:
+            {
+                if (_structBytes.TryGetValue(st, out long known))
+                {
+                    return known;
+                }
+
+                long sum = 0;
+                foreach (var f in st.Fields)
+                {
+                    sum = Math.Min(ByteCeiling, sum + ApproxBytes(f.Type, depth + 1));
+                }
+
+                _structBytes[st] = sum;
+                return sum;
+            }
+
+            default:
+                return 0;
+        }
+    }
+
+    private bool TooBig(HlslType t, string what, SourceSpan where)
+    {
+        long bytes = ApproxBytes(t);
+        if (bytes <= _opt.MaxArrayBytes)
+        {
+            return false;
+        }
+
+        Err(SemanticCodes.Limit, what + " is " + (bytes >= ByteCeiling ? "larger than 1 PiB" : "about " + Num(bytes) + " bytes") + ", over the limit of " + Num(_opt.MaxArrayBytes) + " bytes (CompileOptions.MaxArrayBytes). Use fewer or smaller elements, or a structured buffer in memory the host allocates.", where);
+        return true;
+    }
+
     public HlslType ApplyDims(HlslType baseType, IReadOnlyList<Expression?> dims, bool allowUnsized, SourceSpan where)
     {
         if (dims.Count == 0 || baseType.IsError)
@@ -467,7 +532,7 @@ internal sealed partial class Checker
             t = HlslType.Array(t, len);
         }
 
-        return t;
+        return TooBig(t, "This array", where) ? HlslType.Error : t;
     }
 
     // ---- name suggestions
@@ -548,4 +613,6 @@ internal sealed partial class Checker
     }
 
     private static string Num(int v) => v.ToString(CultureInfo.InvariantCulture);
+
+    private static string Num(long v) => v.ToString(CultureInfo.InvariantCulture);
 }

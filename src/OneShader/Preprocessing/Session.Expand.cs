@@ -39,6 +39,7 @@ internal sealed partial class Session
     }
 
     private long _steps;
+    private long _nextCheck = 4096;
     private int _nesting;
 
     private bool Next(Ctx ctx, out Token token)
@@ -52,8 +53,9 @@ internal sealed partial class Session
                 ctx.Frames.RemoveAt(ctx.Frames.Count - 1);
             }
 
-            if ((++_steps & 0xFFF) == 0)
+            if (++_steps >= _nextCheck)
             {
+                _nextCheck = _steps + 4096;
                 _ct.ThrowIfCancellationRequested();
                 if (_steps > _opts.MaxExpansionSteps)
                 {
@@ -94,6 +96,12 @@ internal sealed partial class Session
         }
     }
 
+    // One macro argument or replacement larger than the whole output allowance cannot be part of a valid
+    // result, and building it first is what turns a small macro bomb into gigabytes.
+    private void AbortTooLarge(SourceSpan at) =>
+        Abort(PreprocessorCodes.LimitExceeded,
+            $"a macro argument or replacement grew past {Preprocessor.Int(_opts.MaxOutputTokens)} tokens; check for runaway macros", at);
+
     private List<Token> ExpandList(List<Token> tokens)
     {
         if (tokens.Count == 0 || _aborted)
@@ -125,9 +133,15 @@ internal sealed partial class Session
             return false;
         }
 
-        if (t.Hide is not null && t.Hide.Contains(m))
+        if (t.Hide is not null)
         {
-            return false;
+            // Checking a name against a deep hide set walks the whole set, so deep sets count as work: a
+            // chain of a thousand macros expanded millions of times must hit the step limit, not run for minutes.
+            _steps += t.Hide.Count >> 4;
+            if (t.Hide.Contains(m))
+            {
+                return false;
+            }
         }
 
         if (m.Builtin != BuiltinKind.None)
@@ -190,6 +204,19 @@ internal sealed partial class Session
         }
     }
 
+    private static bool ExpandsParam(Macro m, int index)
+    {
+        foreach (BodyItem it in m.Body)
+        {
+            if (it.Kind == BodyKind.Param && it.Param == index)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private bool GatherArgs(Ctx ctx, Macro m, in Token name, out List<List<Token>> args, out Token rparen, out bool vaOmitted)
     {
         args = [];
@@ -198,6 +225,14 @@ internal sealed partial class Session
         var cur = new List<Token>();
         int depth = 0;
         int nparams = m.Params.Length;
+
+        // Macro calls written inside the arguments are expanded one level deeper each. Counting them while the
+        // arguments are read lets the nesting limit stop F(F(F(...))) before every level copies the arguments
+        // of all the levels inside it, which is quadratic in memory.
+        List<int>? callDepths = null;
+        int open = 0, argDeepest = 0;
+        List<int>? deepest = null;
+        bool prevCallable = false;
         while (true)
         {
             if (!Next(ctx, out Token tok))
@@ -210,9 +245,16 @@ internal sealed partial class Session
                 return false;
             }
 
+            bool callable = false;
             if (tok.Kind == TokenKind.LParen)
             {
                 depth++;
+                if (prevCallable)
+                {
+                    (callDepths ??= []).Add(depth);
+                    open++;
+                    argDeepest = Math.Max(argDeepest, open);
+                }
             }
             else if (tok.Kind == TokenKind.RParen)
             {
@@ -222,16 +264,49 @@ internal sealed partial class Session
                     break;
                 }
 
+                if (callDepths is { Count: > 0 } && callDepths[^1] == depth)
+                {
+                    callDepths.RemoveAt(callDepths.Count - 1);
+                    open--;
+                }
+
                 depth--;
             }
             else if (tok.Kind == TokenKind.Comma && depth == 0 && !(m.IsVariadic && args.Count == nparams - 1))
             {
+                (deepest ??= []).Add(argDeepest);
+                argDeepest = 0;
                 args.Add(cur);
                 cur = [];
                 continue;
             }
+            else if (tok.Kind == TokenKind.Identifier)
+            {
+                callable = _macros.TryGetValue(tok.Text, out Macro? callee) && callee.IsFunction;
+            }
 
+            prevCallable = callable;
             cur.Add(tok);
+            if (cur.Count > _opts.MaxOutputTokens)
+            {
+                AbortTooLarge(name.Span);
+                return false;
+            }
+        }
+
+        (deepest ??= []).Add(argDeepest);
+        if (_nesting + argDeepest > _opts.MaxMacroNesting)
+        {
+            for (int i = 0; i < deepest.Count && i < nparams; i++)
+            {
+                if (_nesting + deepest[i] > _opts.MaxMacroNesting && ExpandsParam(m, i))
+                {
+                    Abort(PreprocessorCodes.ExpansionTooDeep,
+                        $"macro calls are nested more than {Preprocessor.Int(_opts.MaxMacroNesting)} levels deep inside macro arguments; split the expression into smaller macros",
+                        name.Span);
+                    return false;
+                }
+            }
         }
 
         args.Add(cur);
@@ -280,6 +355,7 @@ internal sealed partial class Session
         List<Token>?[]? expanded = args is null ? null : new List<Token>?[args.Count];
         var piece = new List<Token>();
         bool pasteNext = false;
+        StringBuilder? pasted = null; // text of result[^1] while a chain of '##' between names is being joined
         int vaIndex = m.IsVariadic ? m.Params.Length - 1 : -1;
         SourceSpan site = name.Span;
 
@@ -289,6 +365,11 @@ internal sealed partial class Session
             {
                 pasteNext = true;
                 continue;
+            }
+
+            if (pasted is not null && !pasteNext)
+            {
+                FlushPasted(result, ref pasted);
             }
 
             piece.Clear();
@@ -319,6 +400,12 @@ internal sealed partial class Session
                 }
             }
 
+            if (result.Count + piece.Count > _opts.MaxOutputTokens)
+            {
+                AbortTooLarge(site);
+                return [];
+            }
+
             if (piece.Count > 0)
             {
                 Token first = piece[0];
@@ -344,6 +431,34 @@ internal sealed partial class Session
                     continue;
                 }
 
+                // name ## name-or-number stays one name, so a long chain is joined once at its end instead of
+                // re-reading the growing text at every '##' (that is quadratic).
+                if (left.Kind == TokenKind.Identifier && piece[0].Kind is TokenKind.Identifier or TokenKind.IntLiteral && IsNameText(piece[0].Text))
+                {
+                    pasted ??= new StringBuilder(left.Text);
+                    pasted.Append(piece[0].Text);
+                    if (pasted.Length > MaxPastedLength)
+                    {
+                        Abort(PreprocessorCodes.LimitExceeded, $"a token pasted with '##' in macro '{m.Name}' is longer than {Preprocessor.Int(MaxPastedLength)} characters; check the operands of '##'", name.Span);
+                        return [];
+                    }
+
+                    result[^1] = new Token(TokenKind.Identifier, left.Text, name.Span, (left.Flags & (TokenTraits.LeadingSpace | TokenTraits.AtLineStart)) | TokenTraits.FromMacro,
+                        HideSet.Intersect(left.Hide, piece[0].Hide));
+                    if (piece.Count > 1)
+                    {
+                        FlushPasted(result, ref pasted);
+                        for (int i = 1; i < piece.Count; i++)
+                        {
+                            result.Add(piece[i]);
+                        }
+                    }
+
+                    continue;
+                }
+
+                FlushPasted(result, ref pasted);
+                left = result[^1];
                 Token? merged = Paste(left, piece[0], name, m);
                 if (merged is { } mt)
                 {
@@ -362,15 +477,19 @@ internal sealed partial class Session
             }
 
             pasteNext = false;
+            FlushPasted(result, ref pasted);
             result.AddRange(piece);
         }
 
+        FlushPasted(result, ref pasted);
         var final = new List<Token>(result.Count);
         foreach (Token t in result)
         {
             if (t.Kind != TokenKind.Placemarker)
             {
-                final.Add(t.WithHide(HideSet.Union(t.Hide, hide)));
+                // Only a name (which may be a macro call) or a closing parenthesis (which ends one) ever reads its
+                // hide set. Dropping it from every other token keeps a long output from holding one set per token.
+                final.Add(t.Kind is TokenKind.Identifier or TokenKind.RParen ? t.WithHide(HideSet.Union(t.Hide, hide)) : t.WithHide(null));
             }
         }
 
@@ -382,6 +501,33 @@ internal sealed partial class Session
         }
 
         return final;
+    }
+
+    private const int MaxPastedLength = 1 << 20;
+
+    private static bool IsNameText(string text)
+    {
+        foreach (char c in text)
+        {
+            if (!(char.IsAsciiLetterOrDigit(c) || c == '_'))
+            {
+                return false;
+            }
+        }
+
+        return text.Length > 0;
+    }
+
+    private void FlushPasted(List<Token> result, ref StringBuilder? pasted)
+    {
+        if (pasted is null)
+        {
+            return;
+        }
+
+        Token t = result[^1];
+        result[^1] = new Token(TokenKind.Identifier, _interner.Intern(pasted.ToString()), t.Span, t.Flags, t.Hide);
+        pasted = null;
     }
 
     private static Token Stringify(List<Token> arg, SourceSpan site, TokenTraits flags)
@@ -427,6 +573,12 @@ internal sealed partial class Session
         if (right.Kind == TokenKind.Placemarker)
         {
             return left;
+        }
+
+        if (left.Text.Length + right.Text.Length > MaxPastedLength)
+        {
+            Abort(PreprocessorCodes.LimitExceeded, $"a token pasted with '##' in macro '{m.Name}' is longer than {Preprocessor.Int(MaxPastedLength)} characters; check the operands of '##'", name.Span);
+            return null;
         }
 
         string text = left.Text + right.Text;

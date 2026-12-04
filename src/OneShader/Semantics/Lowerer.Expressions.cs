@@ -294,6 +294,13 @@ internal sealed partial class Lowerer
             case VarKind.CBufferMember:
             {
                 var g = v.Buffer!.Resource!.Global!;
+                if (v.Buffer.IsTextureBuffer)
+                {
+                    // The members of a tbuffer are the fields of element 0 of its storage buffer.
+                    var element = _b.AccessChain(g, v.Buffer.Struct, Constant.Int(0));
+                    return _b.AccessChain(element, v.Type, Constant.Int(v.MemberIndex));
+                }
+
                 return _b.AccessChain(g, v.Type, Constant.Int(v.MemberIndex));
             }
 
@@ -366,8 +373,14 @@ internal sealed partial class Lowerer
         }
     }
 
-    private IrValue? AddressOfMember(MemberAccessExpression m)
+    private IrValue? AddressOfMember(MemberAccessExpression m, bool storageUnit = false)
     {
+        if (m.Info?.BitField is not null && !storageUnit)
+        {
+            // A bit-field has no address of its own; reads and writes go through the storage unit.
+            return null;
+        }
+
         var tt = m.Target.Type;
         if (m.SwizzleComponents is { } sw)
         {
@@ -542,6 +555,8 @@ internal sealed partial class Lowerer
                 return LowerCooperativeStatic(staticCall.Arguments, staticCall.Info!.Builtin!);
             case ConstructExpression ce:
                 return RvConstruct(ce.Info!.TargetType!, ce.Arguments);
+            case CastExpression { Info.TargetType: StructType splatTarget, Operand.Type: ScalarType } splat:
+                return Splat(Rv(splat.Operand), splatTarget, 0);
             case CastExpression ca:
                 return Coerce(Rv(ca.Operand), ca.Info!.TargetType!);
             case MemberAccessExpression m:
@@ -662,6 +677,15 @@ internal sealed partial class Lowerer
                 }
 
                 var ptr = Address(u.Operand);
+                if (ptr is null && UnwrapParen(u.Operand) is MemberAccessExpression { Info.BitField: not null })
+                {
+                    // A bit-field has no address: read it, step it and write it back (the write drops bits that overflow the width).
+                    var current = Rv(u.Operand);
+                    var stepped = _b.Binary(u.Operator is UnaryOperator.PreIncrement or UnaryOperator.PostIncrement ? Opcode.Add : Opcode.Sub, current, Splat(Constant.Int(1), t));
+                    Store(u.Operand, stepped);
+                    return u.Operator is UnaryOperator.PreIncrement or UnaryOperator.PreDecrement ? Rv(u.Operand) : current;
+                }
+
                 if (ptr is null)
                 {
                     Fail("Cannot modify this expression.", u.Span);
@@ -858,6 +882,19 @@ internal sealed partial class Lowerer
             return;
         }
 
+        if (target is MemberAccessExpression { Info.BitField: { } bitField } bitMember)
+        {
+            var unitPtr = AddressOfMember(bitMember, storageUnit: true);
+            if (unitPtr is null)
+            {
+                Fail("Cannot assign to this bit-field.", target.Span);
+                return;
+            }
+
+            _b.Store(unitPtr, InsertBits(_b.Load(unitPtr), Coerce(value, bitField.Type), bitField));
+            return;
+        }
+
         var p = Address(target);
         if (p is null)
         {
@@ -1038,6 +1075,13 @@ internal sealed partial class Lowerer
             return _b.Shuffle(v, v, res, [.. sw]);
         }
 
+        if (info.BitField is { } bitField)
+        {
+            var unitAddr = AddressOfMember(m, storageUnit: true);
+            var unit = unitAddr is not null ? _b.Load(unitAddr) : Extract(Rv(m.Target), bitField.Type, info.FieldIndex);
+            return ExtractBits(unit, bitField);
+        }
+
         var addr = AddressOfMember(m);
         if (addr is not null)
         {
@@ -1101,17 +1145,112 @@ internal sealed partial class Lowerer
 
     // ------------------------------------------------------------ construction and initializers
 
+    /// <summary>
+    /// Builds a struct from one value per member as written, asking <paramref name="next"/> for each in declaration order.
+    /// The members of a bit-field run are packed into their storage unit.
+    /// </summary>
+    private IrValue BuildStruct(StructType st, System.Func<HlslType, IrValue> next)
+    {
+        var parts = new IrValue[st.Fields.Count];
+        int bit = 0;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (st.BitFields is { } bits && bit < bits.Count && bits[bit].UnitIndex == i)
+            {
+                IrValue unit = Constant.Zero(st.Fields[i].Type);
+                while (bit < bits.Count && bits[bit].UnitIndex == i)
+                {
+                    var bf = bits[bit++];
+                    unit = InsertBits(unit, Coerce(next(bf.Type), bf.Type), bf);
+                }
+
+                parts[i] = unit;
+            }
+            else
+            {
+                parts[i] = next(st.Fields[i].Type);
+            }
+        }
+
+        return _b.Construct(st, parts);
+    }
+
+    private static Constant BitConstant(ScalarType type, ulong bits)
+    {
+        int width = TypeOps.BitWidth(type);
+        return Constant.FromBits(type, width == 64 ? bits : bits & ((1UL << width) - 1));
+    }
+
+    private static ulong LowBits(int width) => width >= 64 ? ulong.MaxValue : (1UL << width) - 1;
+
+    /// <summary>Reads a bit-field out of its storage unit; a signed field is sign-extended.</summary>
+    private IrValue ExtractBits(IrValue unit, BitFieldMember bf)
+    {
+        int total = TypeOps.BitWidth(bf.Type);
+        if (bf.Width == total)
+        {
+            return unit;
+        }
+
+        if (bf.Type.IsSignedInteger)
+        {
+            // Shift the field to the top, then back down arithmetically.
+            int up = total - bf.Shift - bf.Width;
+            IrValue top = up > 0 ? _b.Binary(Opcode.Shl, unit, BitConstant(bf.Type, (ulong)up)) : unit;
+            return _b.Binary(Opcode.Shr, top, BitConstant(bf.Type, (ulong)(total - bf.Width)));
+        }
+
+        IrValue low = bf.Shift > 0 ? _b.Binary(Opcode.Shr, unit, BitConstant(bf.Type, (ulong)bf.Shift)) : unit;
+        return _b.Binary(Opcode.BitAnd, low, BitConstant(bf.Type, LowBits(bf.Width)));
+    }
+
+    /// <summary>Writes a bit-field into its storage unit, dropping the value's bits above the width (as a C or DXC assignment does).</summary>
+    private IrValue InsertBits(IrValue unit, IrValue value, BitFieldMember bf)
+    {
+        int total = TypeOps.BitWidth(bf.Type);
+        if (bf.Width == total)
+        {
+            return value;
+        }
+
+        ulong mask = LowBits(bf.Width);
+        var kept = _b.Binary(Opcode.BitAnd, unit, BitConstant(bf.Type, ~(mask << bf.Shift)));
+        IrValue field = _b.Binary(Opcode.BitAnd, value, BitConstant(bf.Type, mask));
+        if (bf.Shift > 0)
+        {
+            field = _b.Binary(Opcode.Shl, field, BitConstant(bf.Type, (ulong)bf.Shift));
+        }
+
+        return _b.Binary(Opcode.BitOr, kept, field);
+    }
+
+    /// <summary>Converts one scalar to every leaf of an aggregate, for <c>(S)0</c>.</summary>
+    private IrValue Splat(IrValue scalar, HlslType target, int depth)
+    {
+        switch (target)
+        {
+            case StructType st when depth < 32:
+                return BuildStruct(st, t => Splat(scalar, t, depth + 1));
+
+            case ArrayType at when depth < 32:
+            {
+                var element = Splat(scalar, at.Element, depth + 1);
+                var items = new IrValue[at.Length];
+                System.Array.Fill(items, element);
+                return _b.Construct(at, items);
+            }
+
+            default:
+                return Coerce(scalar, target);
+        }
+    }
+
     private IrValue RvConstruct(HlslType target, IReadOnlyList<Expression> args)
     {
         if (target is StructType st)
         {
-            var fields = new IrValue[st.Fields.Count];
-            for (int i = 0; i < fields.Length; i++)
-            {
-                fields[i] = Coerce(Rv(args[i]), st.Fields[i].Type);
-            }
-
-            return _b.Construct(st, fields);
+            int argIndex = 0;
+            return BuildStruct(st, t => Coerce(Rv(args[argIndex++]), t));
         }
 
         if (args.Count == 1)

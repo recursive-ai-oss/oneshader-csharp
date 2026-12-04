@@ -50,7 +50,7 @@ internal static class PreprocessorCodes
                 diagnostics.Error(UnterminatedComment, "comment starting here has no closing '*/'; add it", t.Span);
                 break;
             case TokenKind.InvalidNumber:
-                diagnostics.Error(InvalidNumber, $"'{t.Text}' is not a valid number; valid suffixes are u/l for integers and h/f/l for floating-point values", t.Span);
+                diagnostics.Error(InvalidNumber, $"'{t.Text}' is not a valid number; integer suffixes are u, l, ul, lu, ll, ull and llu (write ll in one case), floating-point suffixes are h, f and l", t.Span);
                 break;
         }
     }

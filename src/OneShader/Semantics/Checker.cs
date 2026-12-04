@@ -23,6 +23,10 @@ internal sealed class FrontendOptions
     public HeapBinding? ResourceHeapBinding { get; init; }
 
     public HeapBinding? SamplerHeapBinding { get; init; }
+
+    public int MaxTemplateInstantiations { get; init; } = 2000;
+
+    public long MaxArrayBytes { get; init; } = 1L << 30;
 }
 
 internal sealed class StructInfo
@@ -45,6 +49,14 @@ internal sealed class StructInfo
 
     /// <summary>Scope that holds the static members so later initializers can refer to earlier ones.</summary>
     public Scope? StaticScope { get; set; }
+
+    /// <summary>The bit-fields declared so far, in order; null when there are none.</summary>
+    public List<BitFieldMember>? BitFields { get; set; }
+
+    /// <summary>The storage unit that the next bit-field can still share (its field index and used bits), or -1.</summary>
+    public int OpenUnit { get; set; } = -1;
+
+    public int OpenUnitUsed { get; set; }
 }
 
 /// <summary>
@@ -210,6 +222,9 @@ internal sealed partial class Checker
                 case NamespaceDeclaration ns:
                     DeclareNamespace(ns, scope);
                     break;
+                case UsingNamespaceDeclaration u:
+                    UseNamespace(u, scope);
+                    break;
                 case VariableDeclaration v:
                     DeclareGlobalVariable(v, scope);
                     break;
@@ -263,6 +278,19 @@ internal sealed partial class Checker
         }
     }
 
+    private void UseNamespace(UsingNamespaceDeclaration u, Scope scope)
+    {
+        var sym = LookupQualified(u.Name, out _);
+        if (sym is NamespaceSymbol ns)
+        {
+            scope.AddUsing(ns.Scope);
+        }
+        else
+        {
+            Err(SemanticCodes.Undeclared, "'" + u.Name + "' is not a namespace; name a namespace declared above this line.", u.Name.Span);
+        }
+    }
+
     private bool Define(Scope scope, Symbol sym)
     {
         var prior = scope.LookupLocal(sym.Name);
@@ -291,8 +319,15 @@ internal sealed partial class Checker
 
         var members = new List<KeyValuePair<string, long>>();
         long next = 0;
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in e.Members)
         {
+            if (!seenNames.Add(m.Name.Text))
+            {
+                Err(SemanticCodes.Redefinition, "The enumerator '" + m.Name.Text + "' is already declared in this enum. Rename or remove one of them.", m.Name.Span);
+                continue;
+            }
+
             if (m.Value is not null)
             {
                 var ct = CheckExpr(m.Value);
@@ -408,7 +443,16 @@ internal sealed partial class Checker
 
     // ---- structs
 
-    private HlslType DeclareStruct(StructDeclaration s, Scope scope) => DeclareStructCore(s, scope, null, true);
+    private HlslType DeclareStruct(StructDeclaration s, Scope scope)
+    {
+        if (s.IsForwardDeclaration)
+        {
+            // 'struct S;' only announces the name. A struct has no pointers, so nothing can use it before the definition declares it.
+            return HlslType.Error;
+        }
+
+        return DeclareStructCore(s, scope, null, true);
+    }
 
     /// <summary>
     /// Declares a struct. A template instance passes its mangled name and <paramref name="define"/> false: it is reached
@@ -496,6 +540,8 @@ internal sealed partial class Checker
         }
 
         st.SetFields(fields);
+        st.BitFields = info.BitFields;
+        TooBig(st, "The struct '" + name + "'", s.Name?.Span ?? s.Span);
         if (define && s.Name is not null)
         {
             Define(scope, new TypeSymbol(name, s.Name.Span, st));
@@ -503,6 +549,55 @@ internal sealed partial class Checker
 
         DeclareMethods(st, info, methods, scope);
         return st;
+    }
+
+    private long _groupSharedBytes;
+
+    private bool Targets(CompileTarget t)
+    {
+        foreach (var x in _opt.Targets)
+        {
+            if (x == t)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Hard ceiling for all groupshared memory in a file: above the biggest local memory any GPU offers, so it only catches nonsense. Targets with smaller guarantees get a warning.</summary>
+    private const long GroupSharedCeiling = 256 * 1024;
+
+    private void CountGroupShared(HlslType type, SourceSpan at)
+    {
+        if (type.IsError)
+        {
+            return;
+        }
+
+        long before = _groupSharedBytes;
+        _groupSharedBytes = Math.Min(ByteCeiling, _groupSharedBytes + ApproxBytes(type));
+        if (_groupSharedBytes > GroupSharedCeiling)
+        {
+            if (before <= GroupSharedCeiling)
+            {
+                Err(SemanticCodes.Limit, "Groupshared memory totals " + (_groupSharedBytes >= ByteCeiling ? "more than 1 PiB" : "at least " + Num(_groupSharedBytes) + " bytes") + " here, over the limit of " + Num(GroupSharedCeiling) + " bytes; no GPU has that much. Use a smaller tile or a buffer.", at);
+            }
+
+            return;
+        }
+
+        // WebGPU guarantees 16384 bytes of workgroup storage by default and Metal 32768 per threadgroup (Vulkan 16384, devices usually more).
+        if (before <= 16384 && _groupSharedBytes > 16384 && Targets(CompileTarget.Wgsl))
+        {
+            Warn(SemanticCodes.GroupSharedTargetLimit, "Groupshared memory now totals " + Num(_groupSharedBytes) + " bytes; WebGPU guarantees only 16384 bytes of workgroup storage per shader unless the device is created with a higher limit.", at);
+        }
+
+        if (before <= 32768 && _groupSharedBytes > 32768 && Targets(CompileTarget.Msl))
+        {
+            Warn(SemanticCodes.GroupSharedTargetLimit, "Groupshared memory now totals " + Num(_groupSharedBytes) + " bytes; Metal allows at most 32768 bytes of threadgroup memory on most devices.", at);
+        }
     }
 
     private static string BaseFieldName(StructType b) => "__base_" + b.Name;
@@ -611,8 +706,31 @@ internal sealed partial class Checker
         var baseType = ResolveType(v.Type);
         foreach (var d in v.Declarators)
         {
+            if (d.BitWidth is not null)
+            {
+                if (scope is null)
+                {
+                    Err(SemanticCodes.Unsupported, "Bit-fields are only supported in structs; declare the bit-fields in a struct and use it as the member of the constant buffer.", d.BitWidth.Span);
+                    continue;
+                }
+
+                DeclareBitField(d, baseType, fields, info, structName);
+                continue;
+            }
+
+            info.OpenUnit = -1;
             var type = ApplyDims(baseType, d.ArrayDimensions, false, d.Span);
-            if (!type.IsError && !TypeOps.IsValueType(type))
+            if (!type.IsError && !TypeOps.IsValueType(type) && TypeOps.IsNestedTooDeep(type))
+            {
+                Err(SemanticCodes.Limit, "The member '" + d.Name.Text + "' nests structs and arrays more than " + Num(TypeOps.MaxTypeNesting) + " levels deep, which is the limit. Flatten the types.", d.Span);
+                type = HlslType.Error;
+            }
+            else if (!type.IsError && !TypeOps.IsValueType(type) && TypeOps.HasFailedMember(type))
+            {
+                // The member that failed was reported where it is declared; one error is enough.
+                type = HlslType.Error;
+            }
+            else if (!type.IsError && !TypeOps.IsValueType(type))
             {
                 Err(SemanticCodes.BadVariable, "The member '" + d.Name.Text + "' has type '" + type + "', which cannot be a struct member; declare resources at global scope.", d.Span);
                 type = HlslType.Error;
@@ -628,7 +746,14 @@ internal sealed partial class Checker
                 }
                 else if (a is PackOffsetAnnotation po)
                 {
-                    offset = (int)po.ByteOffset;
+                    if (scope is null)
+                    {
+                        offset = (int)po.ByteOffset;
+                    }
+                    else
+                    {
+                        Err(SemanticCodes.BadLayout, "packoffset is only allowed on the members of a cbuffer; remove it from the struct member '" + d.Name.Text + "'.", po.Span);
+                    }
                 }
                 else if (a is RegisterAnnotation ra)
                 {
@@ -686,6 +811,71 @@ internal sealed partial class Checker
                 Err(SemanticCodes.Unsupported, "Default values for struct members are not supported; assign them where the struct is used.", d.Initializer.Span);
             }
         }
+    }
+
+    /// <summary>
+    /// Declares <c>uint name : width;</c>. As HLSL 2021 (and DXC) lay it out: bit-fields fill a storage unit of their
+    /// declared type from the lowest bit up, and a field of another type, or one that does not fit in the bits left,
+    /// starts a new unit. The unit is a plain member of the struct, named after the first bit-field in it.
+    /// </summary>
+    private void DeclareBitField(Declarator d, HlslType baseType, List<StructField> fields, StructInfo info, string structName)
+    {
+        if (baseType.IsError)
+        {
+            return;
+        }
+
+        if (baseType is not ScalarType { IsInteger: true, IsRelaxed: false } st || st.ScalarKind is ScalarKind.Bool or ScalarKind.Min16Int or ScalarKind.Min16UInt
+            || d.ArrayDimensions.Count > 0)
+        {
+            Err(SemanticCodes.BadType, "The bit-field '" + d.Name.Text + "' must be a single int, uint, int16_t, uint16_t, int64_t or uint64_t, not '" + (d.ArrayDimensions.Count > 0 ? "an array" : baseType.ToString()) + "'. Use one of those types, or store the value in a plain member.", d.Name.Span);
+            return;
+        }
+
+        CheckExpr(d.BitWidth!);
+        var cv = d.BitWidth!.Info?.Const;
+        int bits = TypeOps.BitWidth(st);
+        if (cv is null || cv.Value.IsFloat)
+        {
+            Err(SemanticCodes.NotConstant, "The width of the bit-field '" + d.Name.Text + "' must be an integer constant.", d.BitWidth.Span);
+            return;
+        }
+
+        long width = cv.Value.Int;
+        if (width < 1 || width > bits)
+        {
+            Err(SemanticCodes.BadType, "The bit-field '" + d.Name.Text + "' is " + width.ToString(CultureInfo.InvariantCulture) + " bits wide, but a '" + st + "' holds " + Num(bits) + " bits: use a width from 1 to " + Num(bits) + ".", d.BitWidth.Span);
+            return;
+        }
+
+        if (info.FieldIndex.ContainsKey(d.Name.Text))
+        {
+            Err(SemanticCodes.Redefinition, "The struct '" + structName + "' already has a member named '" + d.Name.Text + "'.", d.Name.Span);
+            return;
+        }
+
+        if (d.Initializer is not null)
+        {
+            Err(SemanticCodes.Unsupported, "Default values for struct members are not supported; assign them where the struct is used.", d.Initializer.Span);
+        }
+
+        if (info.OpenUnit >= 0 && fields[info.OpenUnit].Type.Equals(st) && info.OpenUnitUsed + width <= bits)
+        {
+            // Shares the open unit.
+        }
+        else
+        {
+            var unit = new StructField(d.Name.Text, st);
+            _fieldSpans[unit] = d.Name.Span;
+            info.OpenUnit = fields.Count;
+            info.OpenUnitUsed = 0;
+            fields.Add(unit);
+        }
+
+        var member = new BitFieldMember(d.Name.Text, info.OpenUnit, info.OpenUnitUsed, (int)width, st);
+        (info.BitFields ??= []).Add(member);
+        info.FieldIndex[d.Name.Text] = info.OpenUnit;
+        info.OpenUnitUsed += (int)width;
     }
 
     /// <summary>A static data member: a global of its own (a compile-time constant when const with a value), reached as <c>Struct::name</c> or by its bare name inside the struct's functions.</summary>
@@ -763,17 +953,11 @@ internal sealed partial class Checker
             Err(SemanticCodes.BadPushConstant, "[[vk::push_constant]] cannot be put on a cbuffer. Declare the members as a struct and write '[[vk::push_constant]] ConstantBuffer<" + cb.Name.Text + "Data> " + cb.Name.Text + ";' (or a global of the struct type); it is treated as a plain constant buffer for now.", cbPush.Span);
         }
 
-        if (cb.IsTextureBuffer)
-        {
-            Err(SemanticCodes.Unsupported, "tbuffer is not supported; use a StructuredBuffer or a cbuffer.", cb.Name.Span);
-            return;
-        }
-
         var fields = new List<StructField>();
         var info = new StructInfo { Decl = new StructDeclaration(cb.Span, [], false, cb.Name, [], [], []) };
         var st = new StructType(cb.Name.Text);
         _structInfos[st] = info;
-        var sym = new CBufferSymbol(cb.Name.Text, cb.Name.Span, st);
+        var sym = new CBufferSymbol(cb.Name.Text, cb.Name.Span, st) { IsTextureBuffer = cb.IsTextureBuffer };
         var memberNames = new List<(VariableSymbol?, StructField)>();
         foreach (var m in cb.Members)
         {
@@ -818,19 +1002,22 @@ internal sealed partial class Checker
             scope.Add(vs);
         }
 
-        var rt = new ResourceType(ResourceTypeKind.ConstantBuffer, st);
+        // DXC turns a tbuffer into a read-only storage buffer holding one struct, laid out like a structured-buffer
+        // element (vector-relaxed std430), so here it is a StructuredBuffer whose element 0 the members read.
+        var kind = cb.IsTextureBuffer ? ResourceTypeKind.StructuredBuffer : ResourceTypeKind.ConstantBuffer;
+        var rt = new ResourceType(kind, st);
         var res = new ResourceDecl
         {
             Name = cb.Name.Text,
             Span = cb.Name.Span,
             Type = rt,
-            Kind = ResourceKind.ConstantBuffer,
-            ResourceType = ResourceTypeKind.ConstantBuffer,
+            Kind = cb.IsTextureBuffer ? ResourceKind.ReadOnlyStorageBuffer : ResourceKind.ConstantBuffer,
+            ResourceType = kind,
             Buffer = sym,
         };
-        ApplyBindingAnnotations(res, cb.Attributes, cb.Annotations, 'b');
+        ApplyBindingAnnotations(res, cb.Attributes, cb.Annotations, cb.IsTextureBuffer ? 't' : 'b');
         sym.Resource = res;
-        ComputeBufferLayout(res, st, BufferLayoutRules.ConstantBuffer, cb.Name.Span);
+        ComputeBufferLayout(res, st, cb.IsTextureBuffer ? BufferLayoutRules.StorageBuffer : BufferLayoutRules.ConstantBuffer, cb.Name.Span);
         CBuffers.Add(sym);
         Resources.Add(res);
     }
@@ -989,6 +1176,18 @@ internal sealed partial class Checker
         var baseType = ResolveType(v.Type);
         foreach (var d in v.Declarators)
         {
+            if (d.StateBlock is { } block)
+            {
+                if (baseType is SamplerType)
+                {
+                    Warn(SemanticCodes.IgnoredStateBlock, "The state block on the sampler '" + d.Name.Text + "' has no effect and is ignored: the host sets sampler state. Remove the block.", block);
+                }
+                else
+                {
+                    Err(SemanticCodes.BadVariable, "A '{ ... }' state block is only accepted after a sampler declaration, not after '" + d.Name.Text + "'. Remove it.", block);
+                }
+            }
+
             bool unsizedOk = d.Initializer is not null || IsResourceLike(baseType);
             var type = ApplyDims(baseType, d.ArrayDimensions, unsizedOk, d.Span);
             if (d.Initializer is InitializerListExpression il && type is ArrayType { Length: 0 } ua)
@@ -1064,6 +1263,7 @@ internal sealed partial class Checker
 
             if (Define(scope, gs))
             {
+                CountGroupShared(type, name.Span);
                 GroupSharedGlobals.Add(gs);
             }
 
@@ -1406,7 +1606,7 @@ internal sealed partial class Checker
             {
                 if (a is PackOffsetAnnotation po)
                 {
-                    offset = (int)po.ByteOffset;
+                    Err(SemanticCodes.BadLayout, "packoffset is only allowed on the members of a cbuffer; move '" + u.Name + "' into a cbuffer or remove the packoffset.", po.Span);
                 }
             }
 

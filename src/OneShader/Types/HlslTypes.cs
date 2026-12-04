@@ -606,6 +606,9 @@ public sealed class StructType : HlslType
     /// <summary>The base struct of an inheriting struct, which is also its first member; null otherwise.</summary>
     internal StructType? BaseStruct { get; set; }
 
+    /// <summary>The bit-fields in declaration order, or null when the struct has none. Their storage units are in <see cref="Fields"/>.</summary>
+    internal IReadOnlyList<BitFieldMember>? BitFields { get; set; }
+
     /// <summary>True when <paramref name="ancestor"/> is this struct's base, or the base of its base, and so on.</summary>
     internal bool IsDerivedFrom(StructType ancestor)
     {

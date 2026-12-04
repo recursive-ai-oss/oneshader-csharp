@@ -28,6 +28,14 @@ internal sealed partial class Lowerer
     private readonly HashSet<(string Path, int Offset)> _blockSeen = [];
     private SourceFunction? _curSource;
 
+    private InstructionBudget? _budget;
+
+    /// <summary>Most IR instructions to create; null for no limit.</summary>
+    public int? MaxInstructions
+    {
+        set => _budget = value is { } n ? new InstructionBudget(n) : null;
+    }
+
     public Lowerer(Checker checker, DiagnosticBag diag, string moduleName)
     {
         _ck = checker;
@@ -460,7 +468,7 @@ internal sealed partial class Lowerer
     private void BeginFunction(IrFunction f)
     {
         _f = f;
-        _b = new IrBuilder(f);
+        _b = new IrBuilder(f) { Budget = _budget };
         var entry = f.AddBlock("entry");
         _b.Block = entry;
         _terminated = false;
