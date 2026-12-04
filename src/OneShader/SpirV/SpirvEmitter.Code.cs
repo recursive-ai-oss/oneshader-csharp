@@ -1694,6 +1694,12 @@ internal sealed partial class SpirvEmitter
 
     // ---- atomics and barriers -----------------------------------------------------------------------
 
+    /// <summary>
+    /// The scope for device-wide atomics and barriers. Under the Vulkan memory model, Device scope needs the VulkanMemoryModelDeviceScope
+    /// capability, which a device may lack, so QueueFamily (5) is used instead (SPIR-V 3.27 Scope); GLSL450 keeps plain Device (1).
+    /// </summary>
+    private uint DeviceScope => _vulkanMemoryModel ? 5u : 1u;
+
     private void EmitAtomic(Instruction i)
     {
         // A texture operand (a pointer to a resource) means the atomic works on one texel: texture, coordinate, then the values.
@@ -1706,12 +1712,12 @@ internal sealed partial class SpirvEmitter
             uint imgPtr = Ptr(i.Operands[0], out _);
             uint texelPtr = Emit(Op.ImageTexelPointer, PointerTo(Sc.Image, TypeId(i.Type)), imgPtr, Id(i.Operands[1]), UIntConst(0));
             p = texelPtr;
-            scope = UIntConst(1u);
+            scope = UIntConst(DeviceScope);
         }
         else
         {
             p = Ptr(i.Operands[0], out _);
-            scope = UIntConst(((PointerType)i.Operands[0].Type).Space == AddressSpace.Workgroup ? 2u : 1u);
+            scope = UIntConst(((PointerType)i.Operands[0].Type).Space == AddressSpace.Workgroup ? 2u : DeviceScope);
         }
 
         uint none = UIntConst(0);
@@ -1762,7 +1768,7 @@ internal sealed partial class SpirvEmitter
         }
 
         bool device = flags.HasFlag(BarrierFlags.DeviceMemory);
-        uint memScope = UIntConst(device ? 1u : 2u);
+        uint memScope = UIntConst(device ? DeviceScope : 2u);
         if (flags.HasFlag(BarrierFlags.GroupSync))
         {
             SpirvModule.Put(_s.Code, Op.ControlBarrier, UIntConst(2), memScope, UIntConst(semantics));

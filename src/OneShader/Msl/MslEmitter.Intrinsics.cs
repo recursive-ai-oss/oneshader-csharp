@@ -503,7 +503,12 @@ internal sealed partial class MslEmitter
                 switch (i.Op)
                 {
                     case Opcode.TextureSampleBias:
-                        args.Add("bias(" + V(o[3]) + ")");
+                        // Like level(), a 1D or 1D-array sample overload takes no bias.
+                        if (s.Dims != 1)
+                        {
+                            args.Add("bias(" + V(o[3]) + ")");
+                        }
+
                         break;
                     case Opcode.TextureSampleLevel:
                         // Metal's 1D and 1D-array textures take no lod option: sample() always reads the base level.

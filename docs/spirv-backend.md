@@ -28,7 +28,7 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
   a storage buffer get the leading `0` for that struct. Textures and samplers are separate variables combined
   with `OpSampledImage` at each use. Storage images use the format from `[[vk::image_format]]` when the shader gives one (no read/write-without-format
   capability then; formats outside the core set add `StorageImageExtendedFormat`) and `Unknown` otherwise. Atomics on a
-  texel go through `OpImageTexelPointer`; atomic scopes and barrier semantics match what DXC emits.
+  texel go through `OpImageTexelPointer`; atomic scopes and barrier semantics match what DXC emits. In a module that uses the Vulkan memory model (cooperative matrices), device-wide atomics and barriers use QueueFamily scope, because Device scope would need the optional `VulkanMemoryModelDeviceScope` capability; GLSL450 modules keep Device scope.
   A resource array is one variable of `OpTypeArray` (set and binding as for a single resource); a run-time index
   adds the matching `*ArrayDynamicIndexing` capability, and `NonUniformResourceIndex` adds `ShaderNonUniform`, the
   `*ArrayNonUniformIndexing` capability and `NonUniform` on the index, access chain, loaded handle and sampled image.
@@ -40,7 +40,7 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
   requires, inputs first, then outputs, then the rest in module order. Integer and double fragment inputs (and the
   vertex outputs that feed them) are `Flat`. Pixel shaders get `OriginUpperLeft`, plus `DepthReplacing` when they
   write depth, and `DepthGreater` / `DepthLess` for `SV_DepthGreaterEqual` / `SV_DepthLessEqual` (WGSL cannot state either).
-  Integer typed buffers (`RWBuffer`) without `[[vk::image_format]]` take `R32ui` / `R32i` when an atomic uses them, as DXC picks the format from the element type.
+  Integer typed buffers and storage textures (`RWBuffer`, `RWTexture1D/2D/3D` and their arrays) without `[[vk::image_format]]` take `R32ui` / `R32i` when an atomic uses them, as DXC picks the format from the element type.
   `ByteAddressBuffer.Load<T>` / `Store<T>` read 64-bit integers and `double` (and vectors and structs of them) as two 32-bit words, low word first;
   a 64-bit struct member is aligned to 8 bytes, as DXC lays it out.
   A struct or array in `Load<T>` / `Store<T>` has the layout of a `StructuredBuffer<T>` element (vector-relaxed std430), not the C-style layout `sizeof`

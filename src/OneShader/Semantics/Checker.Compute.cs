@@ -375,9 +375,9 @@ internal sealed partial class Checker
             }
 
             if (kind == AtomicDest.Texel && ResourceNameOf(texExpr) is NameExpression { Info.Symbol: VariableSymbol { Resource: { } infer } } && infer.ImageFormat is null
-                && at[0] is ScalarType { ScalarKind: ScalarKind.Int or ScalarKind.UInt } && texExpr is not null && texExpr.Type is ResourceType { ResourceKind: ResourceTypeKind.RWBuffer, Element: ScalarType })
+                && at[0] is ScalarType { ScalarKind: ScalarKind.Int or ScalarKind.UInt } && texExpr is not null && texExpr.Type is ResourceType { Element: ScalarType, ResourceKind: ResourceTypeKind.RWBuffer or ResourceTypeKind.RWTexture1D or ResourceTypeKind.RWTexture1DArray or ResourceTypeKind.RWTexture2D or ResourceTypeKind.RWTexture2DArray or ResourceTypeKind.RWTexture3D })
             {
-                // Like DXC, an integer typed buffer without an explicit format is r32i or r32ui, which is what atomics need.
+                // Like DXC, an integer typed buffer or texture without an explicit format is r32i or r32ui, which is what atomics need.
                 infer.ImageFormat = at[0] is ScalarType { ScalarKind: ScalarKind.Int } ? "r32i" : "r32ui";
             }
 
