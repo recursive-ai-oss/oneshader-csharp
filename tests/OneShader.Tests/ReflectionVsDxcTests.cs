@@ -43,6 +43,9 @@ public partial class ReflectionVsDxcTests
         Assert.SkipUnless(dxc is not null && dis is not null, "dxc or spirv-dis is not installed");
         var r = FrontendCorpusTests.Run(File.ReadAllText(path), Path.GetFileName(path));
         Assert.NotNull(r.Reflection);
+        // A shader DXC refuses as written has a spelled-out twin (NAME_witness.hlsl) that it compiles.
+        string twin = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "_witness.hlsl");
+        string dxcPath = File.Exists(twin) ? twin : path;
         string dir = Path.Combine(Path.GetTempPath(), "osh-u4r-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
@@ -50,7 +53,7 @@ public partial class ReflectionVsDxcTests
             foreach (var ep in r.Reflection!.EntryPoints)
             {
                 string spv = Path.Combine(dir, ep.Name + ".spv");
-                var (code, outp) = Oracles.Run(dxc!, ["-spirv", "-fspv-target-env=vulkan1.2", "-T", Profile(ep.Stage, File.ReadAllText(path) is var shaderText && (shaderText.Contains("DescriptorHeap", StringComparison.Ordinal) || shaderText.Contains("dot4add_", StringComparison.Ordinal))), "-E", ep.Name, path, "-Fo", spv], dir);
+                var (code, outp) = Oracles.Run(dxc!, ["-spirv", "-fspv-target-env=vulkan1.2", "-T", Profile(ep.Stage, File.ReadAllText(path) is var shaderText && (shaderText.Contains("DescriptorHeap", StringComparison.Ordinal) || shaderText.Contains("dot4add_", StringComparison.Ordinal))), "-E", ep.Name, dxcPath, "-Fo", spv], dir);
                 Assert.True(code == 0, outp);
                 var (_, text) = Oracles.Run(dis!, [spv], dir);
                 if (ep.Stage == ShaderStage.Compute)
