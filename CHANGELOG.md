@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Fixed: a malformed number such as `1lul` now gives only the OSH0103 error at the literal; the compiler no longer adds a second "expected an expression" error after it.
+
 - Fixed: writing an element of an `RWBuffer<T>` (`R[i] = v`, `R[i] += v`, `R[i].xy = v`, `R[i]++`) failed with the internal error OSH0399 on every target. These writes now compile for SPIR-V and MSL, like the same forms on `RWTexture2D` (which also gain component writes such as `T[p].x = v`); WGSL still refuses `RWBuffer` with OSH5202.
 - Fixed: `InterlockedAdd`, `InterlockedMax`, `InterlockedCompareExchange` and the other atomics on an element of an `RWBuffer<uint>` or `RWBuffer<int>` were refused with OSH0314. They are texel atomics now (`OpImageTexelPointer`); like DXC, an integer `RWBuffer` without `[[vk::image_format]]` that is used atomically gets the format `r32ui` or `r32i`. MSL reports the existing Metal 3.1 requirement (OSH5102), as for `RWTexture2D`.
 - Fixed: `ByteAddressBuffer.Load<T>` and `RWByteAddressBuffer.Store<T>` refused 64-bit types with OSH0350. `uint64_t`, `int64_t`, `double`, their vectors and structs containing them now work on SPIR-V (and on MSL for the integer types), with a 64-bit struct member aligned to 8 bytes as DXC lays it out.

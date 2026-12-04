@@ -194,6 +194,13 @@ internal sealed partial class Session
             if (Lexer.IsErrorKind(t.Kind))
             {
                 PreprocessorCodes.ReportIfErrorToken(t, _diag);
+                if (t.Kind == TokenKind.InvalidNumber)
+                {
+                    // Keep a placeholder literal so the parser does not add "expected an expression" after the number error.
+                    token = new Token(TokenKind.IntLiteral, "0", t.Span, t.Flags);
+                    return true;
+                }
+
                 continue;
             }
 
