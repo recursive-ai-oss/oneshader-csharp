@@ -369,6 +369,7 @@ public class ResourceAndBackendFixTests
         var d = Assert.Single(r.Diagnostics);
         Assert.Equal("OSH0003", d.Code);
         Assert.Contains("a folder in the path does not exist", d.Message);
+        Assert.Contains(path, d.Message);
         Assert.DoesNotContain("IO_", d.Message);
 
         var dir = ShaderCompiler.CompileFile(System.IO.Path.GetTempPath(), null, Ct);
@@ -377,5 +378,6 @@ public class ResourceAndBackendFixTests
 
         var plain = ShaderCompiler.CompileFile(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "osh-missing-" + Guid.NewGuid().ToString("N") + ".hlsl"), null, Ct);
         Assert.Contains("the file does not exist", Assert.Single(plain.Diagnostics).Message);
+        Assert.Contains("osh-missing-", plain.Diagnostics[0].Message);
     }
 }

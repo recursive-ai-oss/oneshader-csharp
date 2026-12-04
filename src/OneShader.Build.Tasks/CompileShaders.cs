@@ -463,7 +463,7 @@ public sealed partial class CompileShaders : Task, ICancelableTask, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            job.Messages.Add(new Msg(SevError, UnreadableCode, full, 0, 0, "Cannot read the shader: " + OneShader.Diagnostics.IoFailure.Describe(ex) + "."));
+            job.Messages.Add(new Msg(SevError, UnreadableCode, full, 0, 0, "Cannot read the shader '" + full + "': " + OneShader.Diagnostics.IoFailure.Describe(ex) + "."));
             return null;
         }
 
