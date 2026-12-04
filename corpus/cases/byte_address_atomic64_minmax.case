@@ -1,0 +1,6 @@
+# 64-bit unsigned min and max on a byte-address buffer, result unused (the form Metal has), against a structured buffer of uint64_t.
+case byte_address_atomic64_minmax
+shader types/byte_address_atomic64_minmax.hlsl
+reference types/byte_address_atomic64_minmax_reference.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 out size=64 : -1L 0L 0L 0L 0L 0L

@@ -47,6 +47,10 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `compute/dot4_packed.hlsl` | Packed 8-bit dot products `dot4add_i8packed` / `dot4add_u8packed` on edge values (-128 x -128, 127 x 127, byte order, accumulators at the wrap point) and random words | written for this repository | MIT OR Apache-2.0 |
 | `compute/frac_tanh_edges.hlsl` | `frac` and `tanh` of zeros, infinities, NaN, the largest finite float and the smallest normal, inputs as bit patterns | written for this repository | MIT OR Apache-2.0 |
 | `compute/load_offset.hlsl` | `Texture2D.Load` with a constant texel offset at mip levels 0 and 1 | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64.hlsl` | every `RWByteAddressBuffer.Interlocked*64` method (add, min, max, and, or, xor, exchange, compare-exchange, compare-store) | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64_reference.hlsl` | the same on a `RWStructuredBuffer<uint64_t>`, which DXC compiles (the reference for the case above) | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64_minmax.hlsl` | `InterlockedMin64` / `InterlockedMax64` on a byte-address buffer with the result unused, the form Metal has | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_atomic64_minmax_reference.hlsl` | the same on a `RWStructuredBuffer<uint64_t>` (the reference for the case above) | written for this repository | MIT OR Apache-2.0 |
 | `types/byte_address_wide.hlsl` | 64-bit integers through `ByteAddressBuffer.Load<T>` / `RWByteAddressBuffer.Store<T>`: scalars, a pair and a struct mixing 32- and 64-bit members | written for this repository | MIT OR Apache-2.0 |
 | `compute/group_return_barrier.hlsl` | An early return on `SV_GroupID` against a constant-buffer limit, then a group barrier and group-shared exchange in the groups that stay (WGSL uniformity of the workgroup id) | written for this repository | MIT OR Apache-2.0 |
 | `compute/wave_reduce.hlsl` | Sixteen group reductions from `WaveActiveSum`/`Product`/`Min`/`Max`/`BitAnd`/`BitOr`/`BitXor` on uint, int, float and vector values | written for this repository | MIT OR Apache-2.0 |
@@ -143,6 +147,8 @@ written for this repository and licensed `MIT OR Apache-2.0`.
 | `prefix_sum` | `compute/prefix_sum.hlsl` | dispatch | buffers exact, CPU result |
 | `frac_tanh_edges` | `compute/frac_tanh_edges.hlsl` | dispatch, one group of 10 | buffer vs DXC, float tolerance 1e-5, NaN equals NaN |
 | `load_offset` | `compute/load_offset.hlsl` | dispatch, 16 threads, 8x8 texture with 4 mips | buffer vs DXC, float tolerance 1e-5 |
+| `byte_address_atomic64` | `types/byte_address_atomic64.hlsl` (DXC compiles `_reference.hlsl`) | dispatch, 64 threads | buffer exact vs DXC; WGSL (OSH5202) and Metal (OSH5102) refuse it |
+| `byte_address_atomic64_minmax` | `types/byte_address_atomic64_minmax.hlsl` (DXC compiles `_reference.hlsl`) | dispatch, 64 threads | buffer exact vs DXC; WGSL refuses it (OSH5202) |
 | `byte_address_wide` | `types/byte_address_wide.hlsl` | dispatch, 4 threads | buffer exact vs DXC (WGSL targets skip it: OSH5202) |
 | `wgsl_shared_rw` | `compute/shared_rw_entries.hlsl` | dispatch of the read-only entry | buffer exact, CPU result |
 | `types_matrix_shapes` | `types/matrix_shapes.hlsl` | dispatch, one thread; two constant buffers and two structured buffers filled with known floats | buffer exact vs DXC (Vulkan), which pins the byte layout of one-row and one-column matrices |
