@@ -424,6 +424,11 @@ internal sealed partial class SpirvEmitter
 
     private void EmitInstruction(Instruction i)
     {
+        if (i.Span.IsKnown)
+        {
+            _span = i.Span;
+        }
+
         switch (i.Op)
         {
             case Opcode.Alloca:
@@ -544,7 +549,11 @@ internal sealed partial class SpirvEmitter
                 EmitMatMul(i);
                 break;
             case Opcode.Transpose:
-                if (i.Type is MatrixType tm && !Degenerate(tm) && i.Operands[0].Type is MatrixType sm && !Degenerate(sm))
+                if (i.Type is MatrixType { Element.IsFloatingPoint: false } && i.Operands[0].Type is MatrixType { Rows: > 1, Columns: > 1 } im)
+                {
+                    Finish(i, IntegerTranspose(Id(i.Operands[0]), im));
+                }
+                else if (i.Type is MatrixType tm && !Degenerate(tm) && i.Operands[0].Type is MatrixType sm && !Degenerate(sm))
                 {
                     Direct(i, Op.Transpose, TypeId(i.Type), Id(i.Operands[0]));
                 }
@@ -763,6 +772,19 @@ internal sealed partial class SpirvEmitter
                 break;
             }
 
+            case MatrixType mt when info.Kind == TypeInfoKind.Array && !mt.Element.IsFloatingPoint:
+            {
+                // An integer matrix is stored as an array of strided row vectors.
+                var parts = new uint[mt.Rows];
+                for (int k = 0; k < parts.Length; k++)
+                {
+                    parts[k] = Emit(Op.CompositeExtract, info.Children[0], v, (uint)k);
+                }
+
+                result = Emit(Op.CompositeConstruct, TypeId(dst), parts);
+                break;
+            }
+
             default:
                 Unsupported("A value of type '" + dst + "' cannot be converted from its buffer representation.");
                 result = Zero(dst);
@@ -818,6 +840,19 @@ internal sealed partial class SpirvEmitter
                 {
                     uint sub = Emit(Op.CompositeExtract, TypeId(a.Element), v, (uint)k);
                     parts[k] = PlainToLayout(sub, a.Element, info.Children[0]);
+                }
+
+                result = Emit(Op.CompositeConstruct, dstType, parts);
+                break;
+            }
+
+            case MatrixType mt when info.Kind == TypeInfoKind.Array && !mt.Element.IsFloatingPoint:
+            {
+                var parts = new uint[mt.Rows];
+                uint rowT = TypeId(HlslType.Vector(mt.Element, mt.Columns));
+                for (int k = 0; k < parts.Length; k++)
+                {
+                    parts[k] = Emit(Op.CompositeExtract, rowT, v, (uint)k);
                 }
 
                 result = Emit(Op.CompositeConstruct, dstType, parts);
@@ -1151,6 +1186,12 @@ internal sealed partial class SpirvEmitter
         uint ida = Id(i.Operands[0]);
         uint idb = Id(i.Operands[1]);
         uint rt = TypeId(i.Type);
+        if (a is MatrixType { Element.IsFloatingPoint: false } || b is MatrixType { Element.IsFloatingPoint: false })
+        {
+            EmitIntegerMatMul(i);
+            return;
+        }
+
         bool aMat = a is MatrixType am && !Degenerate(am);
         bool bMat = b is MatrixType bm && !Degenerate(bm);
         // HLSL matrices are transposed in SPIR-V, so every product swaps its operands.
@@ -1175,6 +1216,117 @@ internal sealed partial class SpirvEmitter
             Unsupported("This matrix product involves a single-row or single-column matrix; use vectors or float2x2 and larger.", i.Span);
             Finish(i, Zero(i.Type));
         }
+    }
+
+    /// <summary>OpMatrixTimes* take float matrices only, so a product with an integer matrix is written out row by row.</summary>
+    private void EmitIntegerMatMul(Instruction i)
+    {
+        var a = i.Operands[0].Type;
+        var b = i.Operands[1].Type;
+        var el = a.ScalarElement ?? ScalarType.Int;
+        bool aMat = a is MatrixType am && !Degenerate(am);
+        bool bMat = b is MatrixType bm && !Degenerate(bm);
+        if (el.ScalarKind == ScalarKind.Bool || (!aMat && a is not VectorType) || (!bMat && b is not VectorType))
+        {
+            Unsupported("This matrix product involves a single-row or single-column matrix or a bool matrix; use vectors, or int matrices of 2x2 and larger.", i.Span);
+            Finish(i, Zero(i.Type));
+            return;
+        }
+
+        uint ida = Id(i.Operands[0]);
+        uint idb = Id(i.Operands[1]);
+        uint scalar = TypeId(el);
+        if (aMat && b is VectorType)
+        {
+            // Matrix times vector: one dot product per row.
+            var am2 = (MatrixType)a;
+            uint rowT = TypeId(HlslType.Vector(el, am2.Columns));
+            var res = new uint[am2.Rows];
+            for (int r = 0; r < res.Length; r++)
+            {
+                uint row = Emit(Op.CompositeExtract, rowT, ida, (uint)r);
+                res[r] = IntegerDot(Emit(Op.IMul, rowT, row, idb), el, am2.Columns);
+            }
+
+            Direct(i, Op.CompositeConstruct, TypeId(i.Type), res);
+            return;
+        }
+
+        if (a is VectorType av && bMat)
+        {
+            // Vector times matrix: the sum of the matrix's rows weighted by the vector's components.
+            var bm2 = (MatrixType)b;
+            Finish(i, WeightedRows(ida, av.Count, idb, bm2, el, scalar));
+            return;
+        }
+
+        if (aMat && bMat)
+        {
+            var am2 = (MatrixType)a;
+            var bm2 = (MatrixType)b;
+            uint arowT = TypeId(HlslType.Vector(el, am2.Columns));
+            var res = new uint[am2.Rows];
+            for (int r = 0; r < res.Length; r++)
+            {
+                uint row = Emit(Op.CompositeExtract, arowT, ida, (uint)r);
+                res[r] = WeightedRows(row, am2.Columns, idb, bm2, el, scalar);
+            }
+
+            Direct(i, Op.CompositeConstruct, TypeId(i.Type), res);
+            return;
+        }
+
+        // Vector times vector is a dot product.
+        Finish(i, IntegerDot(Emit(Op.IMul, TypeId(a), ida, idb), el, ((VectorType)a).Count));
+    }
+
+    private uint IntegerDot(uint products, ScalarType el, int count)
+    {
+        uint scalar = TypeId(el);
+        uint sum = Emit(Op.CompositeExtract, scalar, products, 0);
+        for (int k = 1; k < count; k++)
+        {
+            sum = Emit(Op.IAdd, scalar, sum, Emit(Op.CompositeExtract, scalar, products, (uint)k));
+        }
+
+        return sum;
+    }
+
+    /// <summary>Sum over k of <c>weights[k] * matrix.row(k)</c>.</summary>
+    private uint WeightedRows(uint weights, int count, uint matrix, MatrixType m, ScalarType el, uint scalar)
+    {
+        uint rowT = TypeId(HlslType.Vector(el, m.Columns));
+        uint acc = 0;
+        for (int k = 0; k < count; k++)
+        {
+            uint w = Emit(Op.CompositeExtract, scalar, weights, (uint)k);
+            var splat = new uint[m.Columns];
+            System.Array.Fill(splat, w);
+            uint term = Emit(Op.IMul, rowT, Emit(Op.CompositeConstruct, rowT, splat), Emit(Op.CompositeExtract, rowT, matrix, (uint)k));
+            acc = acc == 0 ? term : Emit(Op.IAdd, rowT, acc, term);
+        }
+
+        return acc;
+    }
+
+    private uint IntegerTranspose(uint matrix, MatrixType m)
+    {
+        var el = m.Element;
+        uint scalar = TypeId(el);
+        uint rowT = TypeId(HlslType.Vector(el, m.Rows));
+        var rows = new uint[m.Columns];
+        for (int c = 0; c < rows.Length; c++)
+        {
+            var parts = new uint[m.Rows];
+            for (int r = 0; r < parts.Length; r++)
+            {
+                parts[r] = Emit(Op.CompositeExtract, scalar, matrix, (uint)r, (uint)c);
+            }
+
+            rows[c] = Emit(Op.CompositeConstruct, rowT, parts);
+        }
+
+        return Emit(Op.CompositeConstruct, TypeId(HlslType.Matrix(el, m.Columns, m.Rows)), rows);
     }
 
     // ---- arithmetic -----------------------------------------------------------------------------

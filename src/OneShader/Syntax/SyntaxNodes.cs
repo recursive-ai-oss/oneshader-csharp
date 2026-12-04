@@ -525,8 +525,11 @@ public sealed class InitializerListExpression(SourceSpan span, IReadOnlyList<Exp
 }
 
 /// <summary><c>sizeof(T)</c> or <c>sizeof expr</c> (HLSL 2021).</summary>
-public sealed class SizeOfExpression(SourceSpan span, TypeSyntax? type, Expression? operand) : Expression(span)
+public sealed class SizeOfExpression(SourceSpan span, TypeSyntax? type, Expression? operand, IReadOnlyList<Expression?>? arrayDimensions = null) : Expression(span)
 {
+    /// <summary>Array dimensions after a type operand, as in <c>sizeof(float[5])</c>; empty when there are none.</summary>
+    public IReadOnlyList<Expression?> ArrayDimensions { get; } = arrayDimensions ?? [];
+
     /// <summary>The type operand, or null.</summary>
     public TypeSyntax? TypeOperand { get; } = type;
 

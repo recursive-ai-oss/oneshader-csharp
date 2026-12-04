@@ -100,20 +100,20 @@ internal sealed partial class WgslEmitter
 
                 case MatrixType m:
                 {
+                    if (m.Rows == 1 || m.Columns == 1)
+                    {
+                        int n = m.Rows * m.Columns;
+                        return n == 1 ? ScalarName(m.Element) : "vec" + Inv(n) + "<" + ScalarName(m.Element) + ">";
+                    }
+
                     if (m.Element.IsFloatingPoint)
                     {
                         // HLSL rows are WGSL columns (see docs/wgsl-backend.md), so floatRxC is matRxC.
-                        if (m.Rows == 1 || m.Columns == 1)
-                        {
-                            int n = m.Rows * m.Columns;
-                            return n == 1 ? ScalarName(m.Element) : "vec" + Inv(n) + "<" + ScalarName(m.Element) + ">";
-                        }
-
                         return "mat" + Inv(m.Rows) + "x" + Inv(m.Columns) + "<" + ScalarName(m.Element) + ">";
                     }
 
-                    Unsupported("WGSL matrices hold floating-point values only; the type " + m + " cannot be expressed. Use arrays of vectors.");
-                    return "mat2x2<f32>";
+                    // WGSL matrices hold floats only, so integer and bool matrices are arrays of row vectors.
+                    return "array<vec" + Inv(m.Columns) + "<" + ScalarName(m.Element) + ">, " + Inv(m.Rows) + ">";
                 }
 
                 case ArrayType a:

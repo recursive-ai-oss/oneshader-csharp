@@ -261,6 +261,9 @@ public sealed class ReflectedType
     /// <summary>For matrices: how they are stored.</summary>
     public MatrixPacking Packing { get; init; }
 
+    /// <summary>For matrices whose elements are not 4 bytes wide: the bytes one element takes (2 for 16-bit types, 8 for 64-bit types); 0 means 4.</summary>
+    public uint ElementBytes { get; init; }
+
     /// <summary>For arrays: the element type.</summary>
     public ReflectedType? Element { get; init; }
 
@@ -297,6 +300,7 @@ public sealed class ReflectedType
                     Alignment = (uint)l.Alignment,
                     MatrixStride = (uint)l.MatrixStride,
                     Packing = l.MatrixPacking,
+                    ElementBytes = l.ElementBytes == 4 ? 0 : (uint)l.ElementBytes,
                 };
             case ArrayType:
                 return new ReflectedType

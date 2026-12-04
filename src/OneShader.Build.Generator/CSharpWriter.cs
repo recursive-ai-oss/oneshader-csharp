@@ -804,9 +804,9 @@ internal sealed partial class CSharpWriter
 
     private void AddMatrix(StructContext ctx, string name, uint offset, TypeNode t)
     {
-        if (t.Rows < 1 || t.Rows > 4 || t.Cols < 1 || t.Cols > 4 || ScalarBytes(t.Scalar, 4) != 4 || (t.Scalar != "Float" && t.Scalar != "Half"))
+        if (t.Rows < 1 || t.Rows > 4 || t.Cols < 1 || t.Cols > 4 || ScalarBytes(t.Scalar, 4) != 4 || t.ElementBytes != 0 || (t.Scalar != "Float" && t.Scalar != "Half"))
         {
-            Fail(ctx, "Member '" + name + "' is a " + t.Scalar + " matrix; only float matrices of up to 4x4 can be generated. Use a float matrix or split it into vectors");
+            Fail(ctx, "Member '" + name + "' is a " + (t.ElementBytes == 2 ? "16-bit " : "") + t.Scalar + " matrix; only float matrices of up to 4x4 can be generated. Use a float matrix or split it into vectors");
             return;
         }
 

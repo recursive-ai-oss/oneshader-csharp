@@ -70,6 +70,9 @@ public sealed class TypeLayout
     /// <summary>For matrices: how it is stored.</summary>
     public MatrixPacking MatrixPacking { get; internal set; }
 
+    /// <summary>For matrices: bytes one element takes in the buffer (2 for 16-bit types, 4, or 8 for 64-bit types); otherwise 0.</summary>
+    public int ElementBytes { get; internal set; }
+
     /// <summary>For structs: member layouts in declaration order; otherwise empty.</summary>
     public IReadOnlyList<MemberLayout> Members { get; internal set; } = [];
 
@@ -81,6 +84,7 @@ public sealed class TypeLayout
         Element = Element,
         MatrixStride = MatrixStride,
         MatrixPacking = MatrixPacking,
+        ElementBytes = ElementBytes,
         Members = Members,
     };
 
@@ -192,6 +196,32 @@ public static class BufferLayout
             {
                 int s = m.Element.StorageBytes(ctx.Options.Enable16BitTypes);
                 bool rowMajor = packing == MatrixPacking.RowMajor;
+                if (m.Element.ScalarKind == ScalarKind.Bool)
+                {
+                    ctx.Error ??= "a " + m + " matrix cannot be stored in a buffer (bool has no storage format); use an int matrix";
+                }
+
+                if (m.Rows == 1 || m.Columns == 1)
+                {
+                    // A matrix with one row or one column is a scalar or a vector in SPIR-V, so it is placed like one
+                    // whichever way it is packed. The stride is the stored line's own size (no padding).
+                    int n = m.Rows * m.Columns;
+                    int storedLength = rowMajor ? m.Columns : m.Rows;
+                    return new TypeLayout(type, n * s, VectorAlignment(s, n))
+                    {
+                        MatrixStride = storedLength * s,
+                        MatrixPacking = packing,
+                        ElementBytes = s,
+                    };
+                }
+
+                if (!rowMajor && !m.Element.IsFloatingPoint)
+                {
+                    // Integer and bool matrices are arrays of row vectors in SPIR-V, which is a row-major layout; DXC refuses the
+                    // column-major form too.
+                    ctx.Error ??= "a column-major " + m + " matrix cannot be stored in a buffer (only float matrices can); declare it row_major or use an array of vectors";
+                }
+
                 int lines = rowMajor ? m.Rows : m.Columns;
                 int lineLength = rowMajor ? m.Columns : m.Rows;
                 int lineAlign = VectorAlignment(s, lineLength);
@@ -200,6 +230,7 @@ public static class BufferLayout
                 {
                     MatrixStride = stride,
                     MatrixPacking = packing,
+                    ElementBytes = s,
                 };
             }
 
@@ -257,11 +288,13 @@ public static class BufferLayout
     /// <summary>The offset at which a value of this layout starts when the previous member ended at <paramref name="cursor"/>.</summary>
     private static int Place(int cursor, TypeLayout l)
     {
-        if (l.Type is VectorType v)
+        if (l.Type is VectorType or MatrixType { Rows: 1 } or MatrixType { Columns: 1 })
         {
             // The relaxed rule: a vector needs only its component alignment, as long as it does not
             // cross a 16-byte boundary (this is how HLSL packs "float a; float3 b;" into one register).
-            int s = l.Size / v.Count;
+            // A one-row or one-column matrix is a vector (or scalar) here.
+            int count = l.Type is VectorType v ? v.Count : ((MatrixType)l.Type).Rows * ((MatrixType)l.Type).Columns;
+            int s = l.Size / count;
             int o = AlignUp(cursor, s);
             if (l.Size <= 16)
             {

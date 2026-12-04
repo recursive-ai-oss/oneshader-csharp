@@ -951,15 +951,6 @@ internal sealed partial class Checker
         }
 
         var sc = TypeOps.Common(TypeOps.ArithmeticScalar(a.ScalarElement), TypeOps.ArithmeticScalar(b.ScalarElement));
-        if (!sc.IsFloatingPoint)
-        {
-            // Integer products are allowed for scalar and component-wise cases only; keep the exact types.
-            if (a is MatrixType || b is MatrixType)
-            {
-                sc = ScalarType.Float;
-            }
-        }
-
         HlslType result;
         HlslType pa = TypeOps.Reshape(a, sc);
         HlslType pb = TypeOps.Reshape(b, sc);
