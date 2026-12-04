@@ -47,7 +47,7 @@ internal sealed partial class Lowerer
     }
 
     /// <summary>Calls a user function or member function; <paramref name="thisArg"/> is the object of a member call.</summary>
-    private IrValue CallUser(SourceSpan span, FunctionSymbol sym, Expression? thisArg, IReadOnlyList<Expression> callArgs)
+    private IrValue CallUserCore(SourceSpan span, FunctionSymbol sym, Expression? thisArg, IReadOnlyList<Expression> callArgs)
     {
         var target = sym.Definition ?? sym;
         var all = new List<Expression>(callArgs.Count + 1);
@@ -431,7 +431,7 @@ internal sealed partial class Lowerer
             or ResourceTypeKind.AppendStructuredBuffer or ResourceTypeKind.ConsumeStructuredBuffer)
         {
             values.Add(_b.Emit(Opcode.ArrayLength, ScalarType.UInt, res));
-            int stride = (res as GlobalVariable)?.Layout?.Size ?? 0;
+            int stride = (FirstResource(res) as GlobalVariable)?.Layout?.Size ?? 0;
             values.Add(Constant.UInt((uint)stride));
         }
         else
@@ -714,6 +714,12 @@ internal sealed partial class Lowerer
                     }
 
                     _b.Span = d.Span;
+                    if (sym.Type is ResourceType or SamplerType && _dynSet.Contains(sym))
+                    {
+                        DeclareDynamicResource(sym, d.Initializer, d.Span);
+                        continue;
+                    }
+
                     if (sym.Type is ResourceType or SamplerType)
                     {
                         _resLocals.Add(sym);
