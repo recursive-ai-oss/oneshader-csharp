@@ -289,6 +289,11 @@ internal sealed partial class Lowerer
 
     private IrValue? VarPointer(VariableSymbol v)
     {
+        if (v.Kind == VarKind.Local && _dyn.TryGetValue(v, out var dynamicRes))
+        {
+            return DynamicPointer(dynamicRes);
+        }
+
         switch (v.Kind)
         {
             case VarKind.CBufferMember:
@@ -316,9 +321,16 @@ internal sealed partial class Lowerer
     /// <summary>The pointer to a resource variable or an element of a resource array.</summary>
     private IrValue? ResourcePointer(Expression e)
     {
+        if (_resOverride.TryGetValue(e, out var fixedPtr))
+        {
+            return fixedPtr;
+        }
+
         e = UnwrapParen(e);
         switch (e)
         {
+            case ConditionalExpression cond:
+                return ResourceConditional(cond);
             case ParenthesizedExpression p:
                 return ResourcePointer(p.Inner);
             case NameExpression { Info.Symbol: VariableSymbol v }:
@@ -789,6 +801,12 @@ internal sealed partial class Lowerer
         var tt = a.Target.Type!;
         if (tt is ResourceType or SamplerType && UnwrapParen(a.Target) is NameExpression { Info.Symbol: VariableSymbol { Kind: VarKind.Local } resourceVar })
         {
+            if (_dyn.TryGetValue(resourceVar, out var dynamicVar))
+            {
+                AssignDynamicResource(resourceVar, dynamicVar, a.Value, a.Span);
+                return Constant.Zero(ScalarType.Int);
+            }
+
             BindResourceLocal(resourceVar, a.Value, a.Span);
             return Constant.Zero(ScalarType.Int);
         }

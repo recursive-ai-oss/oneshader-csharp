@@ -18,7 +18,7 @@ public class CaseTests
             "clustered_lights", "color_grade", "cull_instances", "depth_bounds", "dot4_packed", "float_extremes", "frac_tanh_edges", "group_return_barrier", "histogram", "ibl_gold",
             "ibl_plastic", "ibl_prefilter", "ibl_sky", "image_filter", "lang_bit_fields", "lang_continue_unrolled", "lang_declaration_forms", "lang_inheritance", "lang_loop_exits", "lang_members",
             "lang_operators", "lang_precise_math", "lang_resource_arrays", "lang_resource_locals", "lang_sizeof_static", "lang_statics_and_literals", "lang_switch_flow", "lang_tbuffer", "lang_templates", "light_cull", "load_offset", "msdf_text", "particles",
-            "pbr_forward", "prefix_sum", "push_kernel", "push_lit", "quad_blur", "quad_grade", "quad_ops", "quad_sprite", "rem_negative", "sdf_text",
+            "pbr_forward", "prefix_sum", "push_kernel", "push_lit", "quad_blur", "quad_grade", "quad_ops", "quad_sprite", "rem_negative", "resource_select", "sdf_text",
             "shadow_cascades", "shadow_cascades_poisson", "shadow_depth", "skinned", "spec_const_compute", "spec_const_compute_set", "spec_const_pixel", "spec_const_pixel_set", "sprite", "ssao", "stage_io", "stage_layouts", "stage_layouts_off",
             "tile_flat", "tile_ids", "tilemap", "tonemap_aces", "tonemap_reinhard", "types_double_math", "types_half_math", "types_int16", "types_int64", "types_int64_atomic", "types_matrix_shapes", "types_min_precision", "ui", "ui_rect", "wave_ballot", "wave_reduce", "wave_scan_compact", "wgsl_shared_rw",
         ];
@@ -118,6 +118,8 @@ public class CaseTests
     public void EveryShaderIsUsedByACase()
     {
         var used = Corpus.CaseNames.Select(n => Corpus.Load(n).Shader).Concat(Corpus.CpuOnlyNames.Select(n => Corpus.LoadCpuOnly(n).Shader)).ToHashSet();
+        // A witness is the equivalent shader the reference compiler gets for a case DXC cannot compile as written.
+        used.UnionWith(Corpus.CaseNames.Select(n => Corpus.Load(n).Witness).OfType<string>());
         Assert.Equal(Corpus.ShaderPaths.OrderBy(p => p, StringComparer.Ordinal), used.OrderBy(p => p, StringComparer.Ordinal));
     }
 }

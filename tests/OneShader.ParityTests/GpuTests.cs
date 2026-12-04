@@ -16,7 +16,7 @@ public class CorpusCompileTests
         ToolGate.RequireDxc();
         ToolGate.RequireSpirvVal();
         var model = Corpus.Load(name);
-        string source = Path.Combine(Tools.CorpusDir, model.Shader);
+        string source = Path.Combine(Tools.CorpusDir, model.Witness ?? model.Shader);
         foreach (var (entry, stage) in ParityCompilers.Entries(model))
         {
             byte[] spirv = ParityCompilers.Reference.Compile(new ShaderRequest(source, entry, stage, model.Defines));

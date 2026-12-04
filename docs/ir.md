@@ -151,6 +151,16 @@ module with warning OSH6001. Setting `Optimizer.VerifyEachPass` (tests do) verif
   an element is an `AccessChain` with the index. Constant-buffer members are `AccessChain(global, type, memberIndex)`.
   A function that takes a resource is compiled once per distinct resource it is called with; a run-time index into a
   resource array is passed to that copy as an ordinary `int` argument.
+- A local resource variable that names one resource, or is rebound in straight-line code, is only a name: no IR is emitted for it. A
+  variable chosen at run time (`Texture2D t = c > 0 ? A : B;`, an assignment under an `if`, `switch` or loop, or a copy of such a
+  variable) is an integer local holding an index into the resources it may name, and each use is a *choice*: an `Opcode.Select`
+  whose first operand is that integer (a bool operand means an ordinary select) and whose other operands are the candidates, resource
+  pointers or choices again. A choice never reaches the optimizer or a backend: right after lowering, `ResourceSelects` repeats
+  every instruction that uses one once per candidate in the arms of a `Switch` (an index past the last candidate takes the last arm)
+  and joins the results with a `Phi`; a call that passes a choice to a function that takes a resource is repeated the same way at
+  lowering time, because each candidate needs its own specialized copy. Candidates must be fixed resources (a global, a constant
+  index into a resource array, or a parameter's resource); an array element picked by a run-time index is OSH0331. Because the
+  copies sit under a branch, an implicit-derivative `Sample` in them has the uniformity of that branch, as when it is written out by hand.
 - An unbounded resource array (`Texture2D t[]`) has `ResourceCount` 0. `ResourceDescriptorHeap[i]` read as a resource type is the same
   thing: a global of `ArrayType(resource, 0)` with `ResourceCount` 0 and `DescriptorHeap` set to the heap, one global per resource
   type, all with the heap's binding; the element is an `AccessChain` with the index.

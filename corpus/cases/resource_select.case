@@ -1,0 +1,15 @@
+# A local resource variable chosen by a branch (conditional initializer, if/else assignment, if without else, nested if, sampler, passed to a call):
+# the same outputs as the spelled-out twin that DXC compiles. Textures of different sizes, so a wrong choice shows in the dimensions too.
+case resource_select
+shader compute/resource_select.hlsl
+witness compute/resource_select_witness.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : 10u 11u 12u 13u
+storage 0 1 : 20u 21u 22u 23u
+texture 0 2 4x4 rgba8 noise(3)
+texture 0 3 8x8 rgba8 noise(5)
+texture 0 4 2x2 rgba8 noise(7)
+sampler 0 5 nearest clamp
+sampler 0 6 linear clamp
+storage 0 7 : 0u 1u 2u 3u 4u 5u 6u 7u 8u 9u 10u 11u 12u 13u 14u 15u
+storage 0 8 out float=8e-3 size=256

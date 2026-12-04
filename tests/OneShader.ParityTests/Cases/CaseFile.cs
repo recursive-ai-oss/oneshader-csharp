@@ -98,6 +98,7 @@ public static class CaseFile
         var blend = BlendMode.None;
         int tolerance = 0;
         bool relaxed = false;
+        string? witness = null;
         double floatTolerance = 0;
         var targetFormat = PixelFormat.Rgba8;
         DepthDecl? depth = null;
@@ -132,6 +133,9 @@ public static class CaseFile
                     break;
                 case "shader":
                     shader = Arg(t, 1, fail);
+                    break;
+                case "witness":
+                    witness = Arg(t, 1, fail);
                     break;
                 case "relaxed":
                     relaxed = true;
@@ -331,7 +335,7 @@ public static class CaseFile
         {
             throw Error(origin, 1, "missing 'shader PATH'");
         }
-        var model = new CaseModel { Name = name, Shader = shader, FloatTolerance = floatTolerance, Push = push };
+        var model = new CaseModel { Name = name, Shader = shader, Witness = witness, FloatTolerance = floatTolerance, Push = push };
         model.Defines.AddRange(defines);
         model.RelaxedPrecision = relaxed;
         model.Specs.AddRange(specs);

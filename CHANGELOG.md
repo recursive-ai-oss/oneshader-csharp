@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Language: a local texture, sampler or buffer variable can be chosen at run time, as DXC allows: `Texture2D<float4> t = c > 0 ? A : B;`, a variable assigned in the arms of an `if` (or a `switch`, or a loop) and used afterwards, a copy of such a variable, and a conditional passed straight to a function that takes a resource. Each use is compiled once per candidate under a `switch`, so it works on SPIR-V, MSL and WGSL alike. Before, these were refused with OSH0331. A candidate must still be a fixed resource: an element of a resource array picked by a run-time index is OSH0331, with the line of the assignment.
 - Docs: the WGSL page no longer lists integer and bool matrices as unsupported (they compile since 1.7.2); the README known issue for signed `%` with a negative operand also names NVIDIA driver 620.73.04; the tool README says it runs on .NET 10 or any later runtime.
 ## [1.7.2]
 

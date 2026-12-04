@@ -76,6 +76,15 @@ internal sealed partial class Lowerer
             BuildEntryWrapper(e);
         }
 
+        // Uses of resources chosen at run time become one branch per candidate.
+        foreach (var fn in _mod.Functions)
+        {
+            if (!IR.ResourceSelects.Expand(fn))
+            {
+                Fail("A resource chosen at run time is used in a way the compiler cannot expand.", fn.Span);
+            }
+        }
+
         return _mod;
     }
 
@@ -527,6 +536,7 @@ internal sealed partial class Lowerer
             }
         }
 
+        ScanDynamicResources(sym.Decl.Body!.Statements);
         LowerBlockBody(sym.Decl.Body!.Statements);
         if (!_terminated)
         {
@@ -544,6 +554,8 @@ internal sealed partial class Lowerer
                 _b.Unreachable();
             }
         }
+
+        FinishDynamicResources();
     }
 
 
