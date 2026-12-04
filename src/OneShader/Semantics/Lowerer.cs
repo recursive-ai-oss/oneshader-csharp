@@ -118,6 +118,7 @@ internal sealed partial class Lowerer
                 DescriptorHeap = r.Heap == HeapKind.Resource ? DescriptorHeaps.Resource : r.Heap == HeapKind.Sampler ? DescriptorHeaps.Sampler : DescriptorHeaps.None,
                 Layout = r.Layout,
                 ImageFormat = r.ImageFormat,
+                IsTextureBuffer = r.Buffer is { IsTextureBuffer: true },
                 Span = r.Span,
             };
             r.Global = g;
