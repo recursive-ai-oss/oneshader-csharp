@@ -112,4 +112,17 @@ public class LexerTests
         Token[] t = Lex("foo foo");
         Assert.Same(t[0].Text, t[1].Text);
     }
+
+    [Theory]
+    [InlineData("static int v = 1lul;\n")]
+    [InlineData("static int v = 1lul;")]
+    public void CompileReportsABadIntegerSuffixAtTheLiteralOnly(string source)
+    {
+        CompileResult r = ShaderCompiler.Compile(source, "main.hlsl", new CompileOptions(), TestContext.Current.CancellationToken);
+        Assert.False(r.Success);
+        Diagnostic d = Assert.Single(r.Diagnostics, x => x.Severity == DiagnosticSeverity.Error);
+        Assert.Equal("OSH0103", d.Code);
+        Assert.Equal(1, d.Span.Line);
+        Assert.Equal(16, d.Span.Column);
+    }
 }
