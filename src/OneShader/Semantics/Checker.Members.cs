@@ -487,9 +487,16 @@ internal sealed partial class Checker
 
     // ------------------------------------------------------------ sizeof
 
-    /// <summary>sizeof in bytes as DXC reports it: members packed one after another with no padding, half as 4 bytes unless 16-bit types are on.</summary>
-    private static long SizeOfType(HlslType t, int depth)
+    /// <summary>
+    /// sizeof in bytes as DXC reports it: C-style natural layout. Members sit at multiples of their scalar size (a vector
+    /// aligns like its component), a struct aligns to its widest member and is padded to a multiple of that, and half is
+    /// 4 bytes unless 16-bit types are on. Without 64-bit members this equals packing members one after another.
+    /// </summary>
+    private static long SizeOfType(HlslType t, int depth) => SizeAlignOf(t, depth, out _);
+
+    private static long SizeAlignOf(HlslType t, int depth, out long align)
     {
+        align = 1;
         if (depth > 64)
         {
             return -1;
@@ -498,16 +505,25 @@ internal sealed partial class Checker
         switch (t)
         {
             case ScalarType s:
-                return s.ScalarKind == ScalarKind.Bool ? 4 : TypeOps.BitWidth(s) / 8;
+                align = s.ScalarKind == ScalarKind.Bool ? 4 : TypeOps.BitWidth(s) / 8;
+                return align;
             case VectorType v:
-                return v.Count * SizeOfType(v.Element, depth + 1);
+            {
+                long es = SizeAlignOf(v.Element, depth + 1, out align);
+                return v.Count * es;
+            }
+
             case MatrixType m:
-                return (long)m.Rows * m.Columns * SizeOfType(m.Element, depth + 1);
+            {
+                long es = SizeAlignOf(m.Element, depth + 1, out align);
+                return (long)m.Rows * m.Columns * es;
+            }
+
             case EnumType e:
-                return SizeOfType(e.Underlying, depth + 1);
+                return SizeAlignOf(e.Underlying, depth + 1, out align);
             case ArrayType a:
             {
-                long el = SizeOfType(a.Element, depth + 1);
+                long el = SizeAlignOf(a.Element, depth + 1, out align);
                 return el < 0 || a.Length <= 0 ? -1 : el * a.Length;
             }
 
@@ -516,16 +532,22 @@ internal sealed partial class Checker
                 long sum = 0;
                 foreach (var f in st.Fields)
                 {
-                    long fs = SizeOfType(f.Type, depth + 1);
+                    long fs = SizeAlignOf(f.Type, depth + 1, out long fa);
                     if (fs < 0)
                     {
                         return -1;
                     }
 
+                    if (fa > 1)
+                    {
+                        sum = (sum + fa - 1) / fa * fa;
+                    }
+
+                    align = Math.Max(align, fa);
                     sum += fs;
                 }
 
-                return sum;
+                return (sum + align - 1) / align * align;
             }
 
             default:
@@ -537,6 +559,11 @@ internal sealed partial class Checker
     {
         var info = InfoOf(s);
         HlslType t = s.TypeOperand is { } to ? ResolveType(to) : CheckExpr(s.ExpressionOperand!);
+        if (!t.IsError && s.ArrayDimensions.Count > 0)
+        {
+            t = ApplyDims(t, s.ArrayDimensions, false, s.Span);
+        }
+
         if (t.IsError)
         {
             return HlslType.Error;

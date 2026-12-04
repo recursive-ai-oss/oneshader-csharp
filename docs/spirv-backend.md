@@ -12,7 +12,12 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
   `m[i]` is column `i`, and `mul(a, b)` is `OpMatrixTimesMatrix(b, a)`, `mul(v, m)` is `OpMatrixTimesVector(m, v)`
   and `mul(m, v)` is `OpVectorTimesMatrix(v, m)`. In buffers, HLSL `column_major` becomes `RowMajor` and vice
   versa; `MatrixStride` comes from the buffer layout. One-row or one-column matrices and one-component vectors
-  have no SPIR-V matrix type: they are vectors and scalars, and their indices disappear.
+  have no SPIR-V matrix type: they are vectors and scalars, and their indices disappear. In buffers they are placed like that
+  vector or scalar (relaxed std140/std430, no matrix stride), in either packing, as DXC lays them out.
+  **Integer and bool matrices** have no SPIR-V matrix type either (`OpTypeMatrix` holds floats): they are arrays of row vectors, as DXC emits
+  them. In a buffer an integer matrix must be `row_major` (rows are the array elements, one matrix stride apart); DXC refuses the column-major form
+  too, and a bool matrix cannot be stored in a buffer at all (both are error OSH0332 on the declaration). `mul`, `transpose` and arithmetic on them
+  are written out row by row.
 - **Buffer layout** types (offset-decorated structs, strided arrays) are separate SPIR-V types from the plain types
   used in registers. Loading or storing a whole struct or array to a buffer converts member by member.
 - **Push constants.** A `[[vk::push_constant]]` block is a `Block` struct in the `PushConstant` storage class with no
@@ -154,7 +159,7 @@ statements are split into instructions differently.
 
 ## Not supported yet (reported as OSH5002)
 
-comparison or bit-casting of whole matrices, bool matrices, products involving one-row/column matrices.
+comparison or bit-casting of whole matrices, products involving one-row/column matrices.
 
 ## Bindless: unbounded arrays and descriptor heaps
 

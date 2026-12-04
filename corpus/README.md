@@ -78,6 +78,7 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `types/double_math.hlsl` | 64-bit floats: arithmetic, rounding, conversions, `asdouble` / `asuint` splitting, `fma` | written for this repository | MIT OR Apache-2.0 |
 | `types/int64.hlsl` | 64-bit integers: wrapping arithmetic, shifts, division, conversions, atomics on a structured buffer and group-shared memory | written for this repository | MIT OR Apache-2.0 |
 | `types/int64_atomic.hlsl` | 64-bit integer scalars with unsigned `InterlockedMax` / `InterlockedMin` (result unused), the 64-bit atomic Metal has | written for this repository | MIT OR Apache-2.0 |
+| `types/matrix_shapes.hlsl` | one-row and one-column matrices (`float1xN`, `floatNx1`) in constant and structured buffers, both packings, read element by element; integer matrices in registers (casts, arithmetic, transpose, products, row indexing) | written for this repository | MIT OR Apache-2.0 |
 | `types/min_precision.hlsl` | `min16float`, `min16int`, `min10float` and `half` without 16-bit types: 32-bit storage, RelaxedPrecision on SPIR-V | written for this repository | MIT OR Apache-2.0 |
 | `compute/spec_const_compute.hlsl` | Specialization constants: a bool, an int loop bound, a uint mask and a float scale, with `static const` values derived from them | written for this repository | MIT OR Apache-2.0 |
 | `2d/spec_const_pixel.hlsl` | Fullscreen triangle whose pixel shader branches on a bool specialization constant and quantizes with an int one | written for this repository | MIT OR Apache-2.0 |
@@ -132,6 +133,7 @@ written for this repository and licensed `MIT OR Apache-2.0`.
 | `depth_bounds` | `compute/depth_bounds.hlsl` | dispatch, 64 tiles | buffer exact, CPU result |
 | `prefix_sum` | `compute/prefix_sum.hlsl` | dispatch | buffers exact, CPU result |
 | `wgsl_shared_rw` | `compute/shared_rw_entries.hlsl` | dispatch of the read-only entry | buffer exact, CPU result |
+| `types_matrix_shapes` | `types/matrix_shapes.hlsl` | dispatch, one thread; two constant buffers and two structured buffers filled with known floats | buffer exact vs DXC (Vulkan), which pins the byte layout of one-row and one-column matrices |
 | `types_half_math`, `types_int16`, `types_double_math`, `types_int64`, `types_int64_atomic`, `types_min_precision` | `types/*.hlsl` | dispatch; the first two define `ONESHADER_16BIT=1` (16-bit types on for DXC and for this compiler; the shader sees the define too) | buffers exact vs DXC; WGSL (half) and Metal (half, int16, int64_atomic) compare within the stated tolerances; `types_min_precision` is marked `relaxed` and compared on SPIR-V only |
 | `spec_const_compute`, `spec_const_compute_set` | `compute/spec_const_compute.hlsl` | dispatch, 2 groups of 16; the second sets every constant with `spec NAME : VALUE` lines | buffers exact vs DXC and vs the CPU result |
 | `spec_const_pixel`, `spec_const_pixel_set` | `2d/spec_const_pixel.hlsl` | draw; the second overrides all three constants | image, tolerance 1 |

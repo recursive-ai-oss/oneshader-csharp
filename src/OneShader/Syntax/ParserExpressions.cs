@@ -592,8 +592,16 @@ internal sealed partial class ParserImpl
                 {
                     Advance();
                     var ty = ParseType();
+                    List<Expression?>? dims = null;
+                    while (At(TokenKind.LBracket) && dims is not { Count: >= 16 })
+                    {
+                        Advance();
+                        (dims ??= []).Add(ParseAssignment());
+                        Expect(TokenKind.RBracket);
+                    }
+
                     Expect(TokenKind.RParen);
-                    return new SizeOfExpression(SpanFrom(start), ty, null);
+                    return new SizeOfExpression(SpanFrom(start), ty, null, dims);
                 }
 
                 var operand = ParseUnary();

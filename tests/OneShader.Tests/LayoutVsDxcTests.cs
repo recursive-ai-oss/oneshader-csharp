@@ -45,6 +45,11 @@ public sealed partial class LayoutVsDxcTests
         new LayoutCase("sb-matrix-arrays", "", "float f; float2x2 a[2]; float3x3 b[2];", false),
         new LayoutCase("sb-doubles", "", "float f; double2 d; double3 e; double g;", false),
         new LayoutCase("sb-half", "", "half h; half3 h3; half k; half2 h2; half3 ha[3]; half4x4 m; half2x2 m2; row_major half3x3 r3; half a[3]; half2 b[2];", false, Sixteen: true),
+        new LayoutCase("degenerate-matrices", "", "float a; float1x1 m11; float1x2 m12; float s; float1x3 m13; row_major float1x4 m14; float2x1 m21; row_major float3x1 m31; column_major float4x1 m41; row_major float1x1 r11;", true),
+        new LayoutCase("degenerate-matrix-arrays", "", "float a; float1x3 u[2]; float2x1 v[3]; row_major float1x2 w[2];", true),
+        new LayoutCase("sb-degenerate-matrices", "", "float a; float1x1 m11; float1x2 m12; float s; float1x3 m13; row_major float1x4 m14; float2x1 m21; row_major float3x1 m31; column_major float4x1 m41; row_major float1x1 r11;", false),
+        new LayoutCase("sb-degenerate-matrix-arrays", "", "float a; float1x3 u[2]; float2x1 v[3]; row_major float1x2 w[2];", false),
+        new LayoutCase("degenerate-half-matrices", "", "half a; half1x3 m13; half2x1 m21; half h;", true, Sixteen: true),
         new LayoutCase("sb-mixed", "struct S { float3 v; float f; };", "float3 v; float f; float2 u; float3 w; float arr[3]; S s; float3x3 m; row_major float2x3 rm;", false),
     ];
 
@@ -197,7 +202,7 @@ public sealed partial class LayoutVsDxcTests
                 {
                     offsets[structName + "/" + i + "/Offset"] = m.Offset.ToString(CultureInfo.InvariantCulture);
                     var mat = FindMatrix(m.Layout);
-                    if (mat is not null)
+                    if (mat is { Type: MatrixType { Rows: > 1, Columns: > 1 } })
                     {
                         offsets[structName + "/" + i + "/MatrixStride"] = mat.MatrixStride.ToString(CultureInfo.InvariantCulture);
 

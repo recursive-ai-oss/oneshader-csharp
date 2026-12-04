@@ -757,6 +757,11 @@ internal sealed partial class WgslEmitter
 
     private string ResourceDeclaration(GlobalVariable g, ref bool tier1)
     {
+        if (g.Span.IsKnown)
+        {
+            _span = g.Span;
+        }
+
         string name = _globalNames[g];
         if (g.ValueType is not (ResourceType or SamplerType))
         {
