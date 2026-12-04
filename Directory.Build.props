@@ -23,7 +23,7 @@
     <!-- A pack fails on an unintended breaking change against the last published version. Raise the
          baseline after every release. -->
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>1.7.2</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>1.7.3</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <!--
