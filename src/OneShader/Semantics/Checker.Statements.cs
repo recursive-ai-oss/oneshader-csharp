@@ -153,7 +153,7 @@ internal sealed partial class Checker
     private FunctionSymbol BuildFunctionSymbol(FunctionDeclaration d, Scope scope, StructType? owner, string? nameOverride, Modifiers inherited = Modifiers.None)
     {
         string name = nameOverride ?? d.Name.Last.Text;
-        CheckAttributes(d.Attributes, "shader", "numthreads", "earlydepthstencil");
+        CheckAttributes(d.Attributes, "shader", "numthreads", "earlydepthstencil", "vk::builtin");
         var sym = new FunctionSymbol(name, d.Name.Span, d);
         if (owner is not null)
         {
