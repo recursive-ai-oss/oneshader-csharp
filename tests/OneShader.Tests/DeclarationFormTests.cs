@@ -234,6 +234,31 @@ public class DeclarationFormTests
     }
 
     [Fact]
+    public void TbufferBlockIsTheStructItselfWithNoRuntimeArray()
+    {
+        var r = Compile(Tbuffer);
+        string? dis = Oracles.Find("spirv-dis");
+        Assert.SkipUnless(dis is not null, "spirv-dis is not installed");
+        string dir = Path.Combine(Path.GetTempPath(), "osh-tb-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string file = Path.Combine(dir, "m.spv");
+            File.WriteAllBytes(file, r.Blobs.Single().Data.ToArray());
+            var (_, text) = Oracles.Run(dis!, ["--no-header", file], dir);
+            Assert.Contains("OpMemberDecorate %type_T 4 Offset 64", text, StringComparison.Ordinal);
+            Assert.Contains("OpMemberDecorate %type_T 0 NonWritable", text, StringComparison.Ordinal);
+            Assert.Contains("OpDecorate %type_T Block", text, StringComparison.Ordinal);
+            // Only the RWStructuredBuffer's array is a runtime array; the tbuffers are not wrapped in one.
+            Assert.Equal(1, text.Split("OpTypeRuntimeArray").Length - 1);
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
     public void TbufferMembersAreReadOnly()
     {
         var l = Lines("tbuffer T { float4 c; };\nvoid f() { c = 1; }\n" + Entry);

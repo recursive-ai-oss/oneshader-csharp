@@ -314,6 +314,9 @@ public sealed class GlobalVariable : IrValue
     /// <summary>Name of the storage-image format (see <see cref="ImageFormats"/>) for read-write textures; null leaves it unspecified.</summary>
     public string? ImageFormat { get; set; }
 
+    /// <summary>True for a <c>tbuffer</c>: a read-only storage buffer holding one struct, whose members are reached through element 0.</summary>
+    public bool IsTextureBuffer { get; set; }
+
     /// <summary>Buffer byte layout for constant and storage buffer resources.</summary>
     public TypeLayout? Layout { get; set; }
 

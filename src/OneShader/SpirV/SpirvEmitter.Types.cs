@@ -483,7 +483,7 @@ internal sealed partial class SpirvEmitter
     private static bool IsDegenerateMatrix(MatrixType m) => m.Rows == 1 || m.Columns == 1;
 
     /// <summary>The SPIR-V type of a value as stored in a buffer: structs carry offsets and arrays strides.</summary>
-    private uint LayoutType(TypeLayout l, bool block, string? blockName)
+    private uint LayoutType(TypeLayout l, bool block, string? blockName, bool nonWritable = false)
     {
         if (_depth > MaxDepth)
         {
@@ -542,7 +542,7 @@ internal sealed partial class SpirvEmitter
                 case StructType st:
                 {
                     var kids = new uint[l.Members.Count];
-                    var sb = new StringBuilder(block ? "lb:" : "ls:").Append(blockName ?? st.Name);
+                    var sb = new StringBuilder(block ? (nonWritable ? "lbr:" : "lb:") : "ls:").Append(blockName ?? st.Name);
                     for (int i = 0; i < kids.Length; i++)
                     {
                         kids[i] = LayoutType(l.Members[i].Layout, false, null);
@@ -576,6 +576,11 @@ internal sealed partial class SpirvEmitter
                         if (ml.Layout.Type.ScalarElement is { IsRelaxed: true })
                         {
                             _s.MemberDecorate(id, (uint)i, Dec.RelaxedPrecision);
+                        }
+
+                        if (block && nonWritable)
+                        {
+                            _s.MemberDecorate(id, (uint)i, Dec.NonWritable);
                         }
                     }
 
@@ -906,7 +911,7 @@ internal sealed partial class SpirvEmitter
             {
                 sc = Sc.StorageBuffer;
                 readOnlyBuffer = !rt.IsReadWrite;
-                pointee = StorageBlock(g, rt);
+                pointee = g.IsTextureBuffer ? TextureBufferBlock(g, rt) : StorageBlock(g, rt);
             }
             else
             {
@@ -982,6 +987,19 @@ internal sealed partial class SpirvEmitter
         // DXC names the block type after the cbuffer, or after the struct for ConstantBuffer<T>.
         string name = push ? "type.PushConstant." + st.Name : st.Name.Length == 0 ? "type." + g.Name : "type.ConstantBuffer." + st.Name;
         return LayoutType(layout, true, name);
+    }
+
+    /// <summary>A tbuffer: a read-only storage buffer whose block is the struct itself (no runtime array), members laid out like a structured-buffer element.</summary>
+    private uint TextureBufferBlock(GlobalVariable g, ResourceType rt)
+    {
+        if (rt.Element is not StructType st)
+        {
+            Unsupported("A tbuffer needs a struct of members; '" + g.Name + "' has none.", g.Span);
+            return TypeId(ScalarType.UInt);
+        }
+
+        var layout = LayoutOfElement(g, st, BufferLayoutRules.StorageBuffer);
+        return layout is null ? TypeId(ScalarType.UInt) : LayoutType(layout, true, "type." + g.Name, true);
     }
 
     private uint StorageBlock(GlobalVariable g, ResourceType rt)

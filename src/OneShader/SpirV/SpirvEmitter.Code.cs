@@ -966,6 +966,12 @@ internal sealed partial class SpirvEmitter
             {
                 cur = rt.Element ?? HlslType.Error;
             }
+            else if (rt.IsStorageBuffer && baseValue is GlobalVariable { IsTextureBuffer: true } && k < i.Operands.Count)
+            {
+                // A tbuffer's block is the struct itself: the lowered element-0 step has no index to emit.
+                cur = rt.Element ?? ScalarType.UInt;
+                k++;
+            }
             else if (rt.IsStorageBuffer && k < i.Operands.Count)
             {
                 // Storage buffers are a block holding one runtime array: step into member 0, then the element.
