@@ -101,6 +101,9 @@ public static class SemanticCodes
     /// <summary>A double argument is narrowed to float because the intrinsic only exists for float.</summary>
     public const string DoubleNarrowed = "OSH0361";
 
+    /// <summary>Groupshared memory is larger than a selected target guarantees (warning).</summary>
+    public const string GroupSharedTargetLimit = "OSH0369";
+
     /// <summary>A language feature the compiler does not support yet.</summary>
     public const string Unsupported = "OSH0350";
 
@@ -185,6 +188,9 @@ internal sealed class VariableSymbol : Symbol
     public ResourceDecl? Resource { get; set; }
 
     public ParameterDeclaration? Parameter { get; set; }
+
+    /// <summary>True when the declared type was written with a template parameter, so its type depends on the instantiation.</summary>
+    public bool DependsOnTemplateParameter { get; set; }
 
     // Lowering state.
     public IrValue? Ir { get; set; }
@@ -410,6 +416,9 @@ internal sealed class TypeSymbol : Symbol
     }
 
     public HlslType Type { get; }
+
+    /// <summary>True for the name a template parameter gets inside one instantiation.</summary>
+    public bool IsTemplateParameter { get; init; }
 }
 
 internal sealed class EnumeratorSymbol : Symbol

@@ -221,8 +221,9 @@ internal sealed partial class ParserImpl
             return;
         }
 
-        if (_pos <= _lastErrorPos)
+        if (_pos <= _lastErrorPos || _tooDeepReported)
         {
+            // After "nested too deep" the parser skips to the end of the file, so what it finds there is only a consequence.
             return;
         }
 
@@ -283,9 +284,9 @@ internal sealed partial class ParserImpl
         {
             if (!_tooDeepReported && _speculating == 0)
             {
-                _tooDeepReported = true;
                 _lastErrorPos = -1;
                 Report(SyntaxCodes.TooDeep, "The code is nested more than " + Parser.MaxNesting.ToString(CultureInfo.InvariantCulture) + " levels deep (expressions, blocks and initializers); simplify or split it.", SpanOf(Cur));
+                _tooDeepReported = true;
             }
 
             _speculationFailed = true;

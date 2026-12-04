@@ -128,6 +128,11 @@ internal static class Frontend
         {
             throw;
         }
+        catch (CompileLimitException lim)
+        {
+            bag.Error(SemanticCodes.Limit, lim.Message, lim.Span);
+            return new FrontendResult(null, null, bag);
+        }
         catch (Exception ex)
         {
             bag.Error(SemanticCodes.Internal, "Internal compiler error (" + InternalError.Describe(ex) + ") while compiling this file. This is a bug in the compiler; please report it with the shader.", new SourceSpan(path, 1, 1));
@@ -167,6 +172,15 @@ internal static class Frontend
         }
 
         var unit = Parser.Parse(preprocessed.Tokens, bag, path, ct);
+        foreach (var d in bag.Items)
+        {
+            if (d.Code == SyntaxCodes.TooDeep)
+            {
+                // The parser skipped the rest of the file, so analysing the cut-off tree would only add follow-on errors.
+                return new FrontendResult(null, null, bag);
+            }
+        }
+
         var layout = new LayoutOptions { Enable16BitTypes = options.Enable16BitTypes, DefaultMatrixPacking = options.DefaultMatrixPacking };
         var targets = new List<CompileTarget>();
         foreach (var t in Enum.GetValues<CompileTarget>())
@@ -177,7 +191,7 @@ internal static class Frontend
             }
         }
 
-        var checker = new Checker(bag, new FrontendOptions { EntryPoints = options.EntryPoints, Layout = layout, Targets = targets, ResourceHeapBinding = options.ResourceHeapBinding, SamplerHeapBinding = options.SamplerHeapBinding }, path, ct);
+        var checker = new Checker(bag, new FrontendOptions { EntryPoints = options.EntryPoints, Layout = layout, Targets = targets, ResourceHeapBinding = options.ResourceHeapBinding, SamplerHeapBinding = options.SamplerHeapBinding, MaxTemplateInstantiations = options.MaxTemplateInstantiations, MaxArrayBytes = options.MaxArrayBytes }, path, ct);
         checker.CheckUnit(unit);
         if (bag.HasErrors)
         {
@@ -189,7 +203,7 @@ internal static class Frontend
             bag.Warning(SemanticCodes.BadEntryPoint, "The file has no entry point: mark a function with [shader(\"vertex\")], [shader(\"pixel\")] or [shader(\"compute\")].", new SourceSpan(path, 1, 1));
         }
 
-        var lowerer = new Lowerer(checker, bag, System.IO.Path.GetFileName(path));
+        var lowerer = new Lowerer(checker, bag, System.IO.Path.GetFileName(path)) { MaxInstructions = options.MaxIrInstructions };
         var module = lowerer.Lower();
         if (sources is not null)
         {

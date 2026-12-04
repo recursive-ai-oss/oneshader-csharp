@@ -121,7 +121,12 @@ internal sealed partial class Session
         }
 
         var list = new List<Token>();
-        Lexer.LexInto(file, _interner, list);
+        if (!Lexer.LexInto(file, _interner, list, _opts.MaxOutputTokens))
+        {
+            // Stop before the rest of a huge file is turned into tokens: they would cost memory the output limit is there to protect.
+            Abort(PreprocessorCodes.LimitExceeded, $"the file '{file.Path}' has more than {Preprocessor.Int(_opts.MaxOutputTokens)} tokens; split it up or generate less code", list.Count > 0 ? list[^1].Span : new SourceSpan(file.Path, 1, 1));
+        }
+
         c = new CachedFile(list.ToArray());
         _cache[file.Identity] = c;
         return c;

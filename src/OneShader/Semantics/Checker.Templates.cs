@@ -15,6 +15,16 @@ internal sealed partial class Checker
     private const int MaxInstantiationDepth = 48;
 
     private int _instDepth;
+    private int _instCount;
+
+    /// <summary>Counts one new instantiation; crossing the limit stops the compile at the call that asked for it, so 20000 distinct instantiations cannot fill memory.</summary>
+    private void CountInstantiation(string what, SourceSpan span)
+    {
+        if (++_instCount > _opt.MaxTemplateInstantiations)
+        {
+            throw new CompileLimitException("The shader instantiates more than " + Num(_opt.MaxTemplateInstantiations) + " templates (CompileOptions.MaxTemplateInstantiations) while instantiating '" + what + "'. Use a runtime parameter or a loop instead of a distinct template argument per use.", span);
+        }
+    }
     private readonly Dictionary<StructType, StructTemplateSymbol> _templateOf = [];
 
     // The arguments each struct template instance was made with, so a function parameter written Box<T> can deduce T.
@@ -48,6 +58,57 @@ internal sealed partial class Checker
         public StructType? Owner { get; init; }
 
         public bool IsStatic { get; init; }
+    }
+
+    /// <summary>True when the type is written with a template parameter of the instantiation being checked (T, or vector&lt;T, 3&gt;).</summary>
+    private bool MentionsTemplateParameter(TypeSyntax t, int depth = 0)
+    {
+        if (t is not NamedTypeSyntax n || depth > 16)
+        {
+            return false;
+        }
+
+        if (n.Name.Parts.Count == 1 && n.Arguments.Count == 0 && _scope.Lookup(n.Name.Last.Text) is TypeSymbol { IsTemplateParameter: true })
+        {
+            return true;
+        }
+
+        foreach (var a in n.Arguments)
+        {
+            if (a.Type is not null && MentionsTemplateParameter(a.Type, depth + 1))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>True when the expression's type comes from a template parameter through names, parentheses, operators and indexing.</summary>
+    private static bool IsTemplateDependent(Expression e, int depth = 0)
+    {
+        if (depth > 32)
+        {
+            return false;
+        }
+
+        switch (e)
+        {
+            case NameExpression { Info.Symbol: VariableSymbol v }:
+                return v.DependsOnTemplateParameter;
+            case ParenthesizedExpression p:
+                return IsTemplateDependent(p.Inner, depth + 1);
+            case UnaryExpression u:
+                return IsTemplateDependent(u.Operand, depth + 1);
+            case BinaryExpression b:
+                return IsTemplateDependent(b.Left, depth + 1) || IsTemplateDependent(b.Right, depth + 1);
+            case ConditionalExpression c:
+                return IsTemplateDependent(c.WhenTrue, depth + 1) || IsTemplateDependent(c.WhenFalse, depth + 1);
+            case IndexExpression i:
+                return IsTemplateDependent(i.Target, depth + 1);
+            default:
+                return false;
+        }
     }
 
     private Declaration? Reparse(TemplateSource src) => Parser.ReparseTemplate(src, new DiagnosticBag(), _file, _ct);
@@ -95,7 +156,7 @@ internal sealed partial class Checker
 
             if (bind.Type is not null)
             {
-                s.Add(new TypeSymbol(ps[k].Name.Text, ps[k].Name.Span, bind.Type));
+                s.Add(new TypeSymbol(ps[k].Name.Text, ps[k].Name.Span, bind.Type) { IsTemplateParameter = true });
             }
             else
             {
@@ -455,6 +516,7 @@ internal sealed partial class Checker
         }
 
         var t = m.Template;
+        CountInstantiation(m.Key, callSpan);
         if (_instDepth >= MaxInstantiationDepth)
         {
             Err(SemanticCodes.Limit, "Template instantiation is nested more than " + Num(MaxInstantiationDepth) + " levels deep while instantiating '" + m.Key + "'. A template that instantiates itself with ever-changing arguments never ends; add a base case with a different overload.", callSpan);
@@ -565,6 +627,7 @@ internal sealed partial class Checker
             return cached;
         }
 
+        CountInstantiation(key, span);
         var bind = MakeBindScope(t.Scope, ps, b);
         var outer = _diag;
         var local = new DiagnosticBag();
