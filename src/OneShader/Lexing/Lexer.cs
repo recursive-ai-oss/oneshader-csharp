@@ -38,7 +38,8 @@ public static class Lexer
     internal static bool IsErrorKind(TokenKind kind) =>
         kind is TokenKind.InvalidNumber or TokenKind.UnterminatedString or TokenKind.UnterminatedChar or TokenKind.UnterminatedComment;
 
-    internal static void LexInto(SourceFile file, StringInterner interner, List<Token> tokens)
+    /// <summary>Lexes into <paramref name="tokens"/>; stops early (returning false) once more than <paramref name="maxTokens"/> tokens exist, so a huge file cannot fill memory before any limit is checked.</summary>
+    internal static bool LexInto(SourceFile file, StringInterner interner, List<Token> tokens, int maxTokens = int.MaxValue)
     {
         string text = file.Text;
         int[]? map = null;
@@ -47,7 +48,7 @@ public static class Lexer
             text = RemoveSplices(text, out map);
         }
 
-        new State(file, text, map, interner, tokens).Run();
+        return new State(file, text, map, interner, tokens, maxTokens).Run();
     }
 
     private static bool HasSplice(string text)
@@ -102,6 +103,7 @@ public static class Lexer
         private readonly int[]? _map;
         private readonly StringInterner _interner;
         private readonly List<Token> _out;
+        private readonly int _max;
         private int _pos;
         private bool _lineStart = true;
         private bool _space;
@@ -109,8 +111,9 @@ public static class Lexer
         // Tracks "# include" so that <name> lexes as one header-name token: 0 none, 1 after '#', 2 after 'include'.
         private int _directive;
 
-        public State(SourceFile file, string s, int[]? map, StringInterner interner, List<Token> output)
+        public State(SourceFile file, string s, int[]? map, StringInterner interner, List<Token> output, int max)
         {
+            _max = max;
             _file = file;
             _s = s;
             _map = map;
@@ -158,7 +161,7 @@ public static class Lexer
             _lineStart = false;
         }
 
-        public void Run()
+        public bool Run()
         {
             string s = _s;
             int n = s.Length;
@@ -169,6 +172,11 @@ public static class Lexer
 
             while (_pos < n)
             {
+                if (_out.Count > _max)
+                {
+                    return false;
+                }
+
                 char c = s[_pos];
                 if (c == '\n' || c == '\r')
                 {
@@ -227,6 +235,8 @@ public static class Lexer
                     Punctuator();
                 }
             }
+
+            return true;
         }
 
         private void BlockComment()
@@ -473,25 +483,25 @@ public static class Lexer
         return suffix.Length == 1 && suffix[0] is 'f' or 'F' or 'h' or 'H' ? TokenKind.FloatLiteral : TokenKind.InvalidNumber;
     }
 
+    // DXC black box: u, l, ul, lu, ll, ull, llu in either case, with 'll' written in one case ('lL' and 'Ll' are
+    // rejected) and 'u' only at the start or the end ('lul' is rejected).
     private static bool IsIntSuffix(ReadOnlySpan<char> s)
     {
-        int u = 0, l = 0;
-        foreach (char c in s)
+        if (s.Length > 0 && s[0] is 'u' or 'U')
         {
-            if (c is 'u' or 'U')
-            {
-                u++;
-            }
-            else if (c is 'l' or 'L')
-            {
-                l++;
-            }
-            else
-            {
-                return false;
-            }
+            s = s[1..];
+        }
+        else if (s.Length > 0 && s[^1] is 'u' or 'U')
+        {
+            s = s[..^1];
         }
 
-        return u <= 1 && l <= 2;
+        return s.Length switch
+        {
+            0 => true,
+            1 => s[0] is 'l' or 'L',
+            2 => (s[0] == 'l' && s[1] == 'l') || (s[0] == 'L' && s[1] == 'L'),
+            _ => false,
+        };
     }
 }

@@ -309,4 +309,24 @@ public class DeclarationFormTests
         Assert.Single(l);
         Assert.Contains("only supported in structs", l[0], StringComparison.Ordinal);
     }
+
+    // ---- interactions with static members, compile limits and template limits
+
+    [Fact]
+    public void QualifiedBaseCallAndStaticMemberAccessWorkTogether()
+    {
+        Assert.Empty(Lines("struct A { static const int K = 3; int who() { return K; } };\nstruct B : A { int who() { return 2; } int both() { return A::who() + A::K + B::who(); } };\n" + Entry));
+    }
+
+    [Fact]
+    public void LimitsStillApplyToBitFieldStructsAndUnsizedParameterInstances()
+    {
+        var tooBig = ShaderCompiler.Compile("struct S { uint a : 3; uint b : 5; };\nstatic S big[60000];\n" + Entry, "forms.hlsl", new CompileOptions { MaxArrayBytes = 1024 }, TestContext.Current.CancellationToken);
+        Assert.False(tooBig.Success);
+        Assert.Contains(tooBig.Diagnostics, d => d.Code == "OSH0353");
+
+        var instances = ShaderCompiler.Compile("float F(float v[]) { return v[0]; }\nfloat g() { float a[1]; float b[2]; float c[3]; return F(a) + F(b) + F(c); }\n" + Entry, "forms.hlsl", new CompileOptions { MaxTemplateInstantiations = 2 }, TestContext.Current.CancellationToken);
+        Assert.False(instances.Success);
+        Assert.Contains(instances.Diagnostics, d => d.Code == "OSH0353");
+    }
 }

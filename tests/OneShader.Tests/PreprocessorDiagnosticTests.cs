@@ -130,7 +130,7 @@ public class PreprocessorDiagnosticTests
     [InlineData("#include\n", "OSH0121")]
     [InlineData("#include foo\n", "OSH0121")]
     [InlineData("#line x\n", "OSH0123")]
-    [InlineData("#if 1 / 0\n#endif\n", "OSH0116")]
+    [InlineData("#if 1 / 0\n#endif\n", "OSH0130")]
     [InlineData("#if (1\n#endif\n", "OSH0116")]
     [InlineData("#if 1.5\n#endif\n", "OSH0116")]
     [InlineData("#if\n#endif\n", "OSH0116")]

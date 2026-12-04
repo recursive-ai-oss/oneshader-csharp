@@ -23,6 +23,10 @@ internal sealed class FrontendOptions
     public HeapBinding? ResourceHeapBinding { get; init; }
 
     public HeapBinding? SamplerHeapBinding { get; init; }
+
+    public int MaxTemplateInstantiations { get; init; } = 2000;
+
+    public long MaxArrayBytes { get; init; } = 1L << 30;
 }
 
 internal sealed class StructInfo
@@ -315,8 +319,15 @@ internal sealed partial class Checker
 
         var members = new List<KeyValuePair<string, long>>();
         long next = 0;
+        var seenNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in e.Members)
         {
+            if (!seenNames.Add(m.Name.Text))
+            {
+                Err(SemanticCodes.Redefinition, "The enumerator '" + m.Name.Text + "' is already declared in this enum. Rename or remove one of them.", m.Name.Span);
+                continue;
+            }
+
             if (m.Value is not null)
             {
                 var ct = CheckExpr(m.Value);
@@ -530,6 +541,7 @@ internal sealed partial class Checker
 
         st.SetFields(fields);
         st.BitFields = info.BitFields;
+        TooBig(st, "The struct '" + name + "'", s.Name?.Span ?? s.Span);
         if (define && s.Name is not null)
         {
             Define(scope, new TypeSymbol(name, s.Name.Span, st));
@@ -537,6 +549,55 @@ internal sealed partial class Checker
 
         DeclareMethods(st, info, methods, scope);
         return st;
+    }
+
+    private long _groupSharedBytes;
+
+    private bool Targets(CompileTarget t)
+    {
+        foreach (var x in _opt.Targets)
+        {
+            if (x == t)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Hard ceiling for all groupshared memory in a file: above the biggest local memory any GPU offers, so it only catches nonsense. Targets with smaller guarantees get a warning.</summary>
+    private const long GroupSharedCeiling = 256 * 1024;
+
+    private void CountGroupShared(HlslType type, SourceSpan at)
+    {
+        if (type.IsError)
+        {
+            return;
+        }
+
+        long before = _groupSharedBytes;
+        _groupSharedBytes = Math.Min(ByteCeiling, _groupSharedBytes + ApproxBytes(type));
+        if (_groupSharedBytes > GroupSharedCeiling)
+        {
+            if (before <= GroupSharedCeiling)
+            {
+                Err(SemanticCodes.Limit, "Groupshared memory totals " + (_groupSharedBytes >= ByteCeiling ? "more than 1 PiB" : "at least " + Num(_groupSharedBytes) + " bytes") + " here, over the limit of " + Num(GroupSharedCeiling) + " bytes; no GPU has that much. Use a smaller tile or a buffer.", at);
+            }
+
+            return;
+        }
+
+        // WebGPU guarantees 16384 bytes of workgroup storage by default and Metal 32768 per threadgroup (Vulkan 16384, devices usually more).
+        if (before <= 16384 && _groupSharedBytes > 16384 && Targets(CompileTarget.Wgsl))
+        {
+            Warn(SemanticCodes.GroupSharedTargetLimit, "Groupshared memory now totals " + Num(_groupSharedBytes) + " bytes; WebGPU guarantees only 16384 bytes of workgroup storage per shader unless the device is created with a higher limit.", at);
+        }
+
+        if (before <= 32768 && _groupSharedBytes > 32768 && Targets(CompileTarget.Msl))
+        {
+            Warn(SemanticCodes.GroupSharedTargetLimit, "Groupshared memory now totals " + Num(_groupSharedBytes) + " bytes; Metal allows at most 32768 bytes of threadgroup memory on most devices.", at);
+        }
     }
 
     private static string BaseFieldName(StructType b) => "__base_" + b.Name;
@@ -659,7 +720,17 @@ internal sealed partial class Checker
 
             info.OpenUnit = -1;
             var type = ApplyDims(baseType, d.ArrayDimensions, false, d.Span);
-            if (!type.IsError && !TypeOps.IsValueType(type))
+            if (!type.IsError && !TypeOps.IsValueType(type) && TypeOps.IsNestedTooDeep(type))
+            {
+                Err(SemanticCodes.Limit, "The member '" + d.Name.Text + "' nests structs and arrays more than " + Num(TypeOps.MaxTypeNesting) + " levels deep, which is the limit. Flatten the types.", d.Span);
+                type = HlslType.Error;
+            }
+            else if (!type.IsError && !TypeOps.IsValueType(type) && TypeOps.HasFailedMember(type))
+            {
+                // The member that failed was reported where it is declared; one error is enough.
+                type = HlslType.Error;
+            }
+            else if (!type.IsError && !TypeOps.IsValueType(type))
             {
                 Err(SemanticCodes.BadVariable, "The member '" + d.Name.Text + "' has type '" + type + "', which cannot be a struct member; declare resources at global scope.", d.Span);
                 type = HlslType.Error;
@@ -675,7 +746,14 @@ internal sealed partial class Checker
                 }
                 else if (a is PackOffsetAnnotation po)
                 {
-                    offset = (int)po.ByteOffset;
+                    if (scope is null)
+                    {
+                        offset = (int)po.ByteOffset;
+                    }
+                    else
+                    {
+                        Err(SemanticCodes.BadLayout, "packoffset is only allowed on the members of a cbuffer; remove it from the struct member '" + d.Name.Text + "'.", po.Span);
+                    }
                 }
                 else if (a is RegisterAnnotation ra)
                 {
@@ -1098,6 +1176,18 @@ internal sealed partial class Checker
         var baseType = ResolveType(v.Type);
         foreach (var d in v.Declarators)
         {
+            if (d.StateBlock is { } block)
+            {
+                if (baseType is SamplerType)
+                {
+                    Warn(SemanticCodes.IgnoredStateBlock, "The state block on the sampler '" + d.Name.Text + "' has no effect and is ignored: the host sets sampler state. Remove the block.", block);
+                }
+                else
+                {
+                    Err(SemanticCodes.BadVariable, "A '{ ... }' state block is only accepted after a sampler declaration, not after '" + d.Name.Text + "'. Remove it.", block);
+                }
+            }
+
             bool unsizedOk = d.Initializer is not null || IsResourceLike(baseType);
             var type = ApplyDims(baseType, d.ArrayDimensions, unsizedOk, d.Span);
             if (d.Initializer is InitializerListExpression il && type is ArrayType { Length: 0 } ua)
@@ -1173,6 +1263,7 @@ internal sealed partial class Checker
 
             if (Define(scope, gs))
             {
+                CountGroupShared(type, name.Span);
                 GroupSharedGlobals.Add(gs);
             }
 
@@ -1515,7 +1606,7 @@ internal sealed partial class Checker
             {
                 if (a is PackOffsetAnnotation po)
                 {
-                    offset = (int)po.ByteOffset;
+                    Err(SemanticCodes.BadLayout, "packoffset is only allowed on the members of a cbuffer; move '" + u.Name + "' into a cbuffer or remove the packoffset.", po.Span);
                 }
             }
 

@@ -707,6 +707,9 @@ public sealed class Declarator(SourceSpan span, Identifier name, IReadOnlyList<E
     /// <summary>The width after <c>:</c> of a struct member written as a bit-field (<c>uint a : 3;</c>), or null.</summary>
     public Expression? BitWidth { get; init; }
 
+    /// <summary>Where an effect-style <c>{ ... }</c> state block after the name starts, or null.</summary>
+    public SourceSpan? StateBlock { get; set; }
+
     /// <summary>The declared type including array dimensions; set by semantic analysis.</summary>
     public HlslType? Type { get; set; }
 

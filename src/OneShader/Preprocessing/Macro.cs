@@ -7,19 +7,30 @@ namespace OneShader.Preprocessing;
 
 /// <summary>
 /// The macros an expansion must not expand again (Prosser's "hide set"). Immutable; null stands for the
-/// empty set. Sets stay tiny (the nesting depth of one expansion), so arrays beat hash sets.
+/// empty set. A set is a linked chain that shares its tail with the set it was extended from, so adding a
+/// macro costs one node however deep expansion goes (copying arrays made every token of a deep expansion
+/// carry its own copy of the whole chain, which is quadratic memory).
 /// </summary>
 internal sealed class HideSet
 {
-    private readonly Macro[] _items;
+    private readonly Macro _macro;
+    private readonly HideSet? _rest;
 
-    private HideSet(Macro[] items) => _items = items;
+    private HideSet(Macro macro, HideSet? rest)
+    {
+        _macro = macro;
+        _rest = rest;
+        Count = (rest?.Count ?? 0) + 1;
+    }
+
+    /// <summary>How many macros are in the set; checking a name against it costs that many steps.</summary>
+    public int Count { get; }
 
     public bool Contains(Macro m)
     {
-        foreach (Macro x in _items)
+        for (HideSet? s = this; s is not null; s = s._rest)
         {
-            if (ReferenceEquals(x, m))
+            if (ReferenceEquals(s._macro, m))
             {
                 return true;
             }
@@ -32,18 +43,10 @@ internal sealed class HideSet
     {
         if (set is null)
         {
-            return new HideSet([m]);
+            return new HideSet(m, null);
         }
 
-        if (set.Contains(m))
-        {
-            return set;
-        }
-
-        var items = new Macro[set._items.Length + 1];
-        set._items.CopyTo(items, 0);
-        items[^1] = m;
-        return new HideSet(items);
+        return set.Contains(m) ? set : new HideSet(m, set);
     }
 
     public static HideSet? Union(HideSet? a, HideSet? b)
@@ -59,9 +62,9 @@ internal sealed class HideSet
         }
 
         HideSet? result = a;
-        foreach (Macro m in b._items)
+        for (HideSet? s = b; s is not null; s = s._rest)
         {
-            result = Add(result, m);
+            result = Add(result, s._macro);
         }
 
         return result;
@@ -79,16 +82,16 @@ internal sealed class HideSet
             return a;
         }
 
-        List<Macro>? common = null;
-        foreach (Macro m in a._items)
+        HideSet? common = null;
+        for (HideSet? s = a; s is not null; s = s._rest)
         {
-            if (b.Contains(m))
+            if (b.Contains(s._macro))
             {
-                (common ??= []).Add(m);
+                common = new HideSet(s._macro, common);
             }
         }
 
-        return common is null ? null : new HideSet(common.ToArray());
+        return common;
     }
 }
 

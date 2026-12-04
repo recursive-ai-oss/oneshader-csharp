@@ -142,7 +142,7 @@ internal sealed partial class Checker
     private static readonly string[] OtherBuiltins =
     [
         "dot", "length", "distance", "normalize", "cross", "reflect", "refract", "faceforward", "all", "any", "determinant",
-        "mul", "transpose", "mad", "sign", "fmod", "asfloat", "asint", "asuint", "asdouble", "asfloat16", "asint16", "asuint16", "clip", "select", "sincos", "modf", "frexp",
+        "mul", "transpose", "mad", "sign", "fmod", "asfloat", "asint", "asuint", "asdouble", "asfloat16", "asint16", "asuint16", "clip", "select", "and", "or", "sincos", "modf", "frexp",
         "NonUniformResourceIndex", "countbits", "reversebits", "firstbithigh", "firstbitlow", "f16tof32", "f32tof16", "dot4add_i8packed", "dot4add_u8packed",
     ];
 
@@ -508,6 +508,26 @@ internal sealed partial class Checker
                 return true;
             }
 
+            case "and" or "or":
+            {
+                // HLSL 2021: component-wise && and || on bool scalars, vectors and matrices (both operands always evaluate).
+                if (!ArityOk(c, name, 2) || AnyError(at))
+                {
+                    return true;
+                }
+
+                var u = Unify(c, name, at, false);
+                if (u is null)
+                {
+                    return true;
+                }
+
+                u = TypeOps.Reshape(u, ScalarType.Bool);
+                info.Builtin = new BuiltinCall { Kind = BuiltinKind.Op, Op = name == "and" ? Opcode.LogicalAnd : Opcode.LogicalOr, Name = name, ParamTypes = Fill(u, 2), Result = u };
+                result = u;
+                return true;
+            }
+
             case "mad":
             {
                 if (!ArityOk(c, name, 3) || AnyError(at))
@@ -824,6 +844,8 @@ internal sealed partial class Checker
                 if (_fn is not null)
                 {
                     _fn.Discards = true;
+                    _fn.DiscardSpan ??= c.Span;
+                    _fn.DiscardName = "clip";
                 }
 
                 return true;

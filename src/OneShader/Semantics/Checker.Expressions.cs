@@ -1078,6 +1078,11 @@ internal sealed partial class Checker
                 return HlslType.Error;
             }
 
+            case ScalarType when _instDepth > 0 && IsTemplateDependent(m.Target):
+                // DXC reads a member access on a value of a template parameter type as a C++ member access, so a scalar there is an error;
+                // the same swizzle on a scalar written without the parameter is accepted.
+                Err(SemanticCodes.BadMember, "The member reference base type '" + tt + "' is not a structure or union, so '." + name + "' does not name a member. The template argument is a scalar here; use a vector or struct type, or drop the member access.", m.Member.Span);
+                return HlslType.Error;
             case ScalarType or VectorType:
                 return CheckSwizzle(m, tt, info);
             case MatrixType mt:

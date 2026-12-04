@@ -215,6 +215,15 @@ internal sealed partial class Checker
             if (shader is not null)
             {
                 string? stage = StringAttributeArg(shader, 0);
+                foreach (var other in d.Attributes)
+                {
+                    if (!ReferenceEquals(other, shader) && other.Name.ToString() == "shader" && StringAttributeArg(other, 0) != stage)
+                    {
+                        Err(SemanticCodes.BadAttribute, "A function has one [shader(...)] attribute, but this one names '" + StringAttributeArg(other, 0) + "' after '" + stage + "'. Keep only the stage this function is the entry point for.", other.Span);
+                        break;
+                    }
+                }
+
                 switch (stage)
                 {
                     case "vertex":
@@ -323,7 +332,7 @@ internal sealed partial class Checker
                     continue;
                 }
 
-                var vs = new VariableSymbol(p.Name, p.Decl.Name!.Span, VarKind.Param, p.Type, p.Mods) { Parameter = p.Decl };
+                var vs = new VariableSymbol(p.Name, p.Decl.Name!.Span, VarKind.Param, p.Type, p.Mods) { Parameter = p.Decl, DependsOnTemplateParameter = _instDepth > 0 && MentionsTemplateParameter(p.Decl.Type) };
                 Define(_scope, vs);
                 p.Symbol = vs;
             }
@@ -445,10 +454,11 @@ internal sealed partial class Checker
                     }
 
                     break;
-                case DiscardStatement:
+                case DiscardStatement ds:
                     if (_fn is not null)
                     {
                         _fn.Discards = true;
+                        _fn.DiscardSpan ??= ds.Span;
                     }
 
                     break;
@@ -652,6 +662,7 @@ internal sealed partial class Checker
                 Declarator = d,
                 Initializer = d.Initializer,
                 IrName = staticLocal ? (_fn?.IrName ?? _fn?.Name ?? "") + "." + d.Name.Text : null,
+                DependsOnTemplateParameter = _instDepth > 0 && MentionsTemplateParameter(v.Type),
             };
             if (staticLocal)
             {

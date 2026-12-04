@@ -223,8 +223,9 @@ internal sealed partial class ParserImpl
             return;
         }
 
-        if (_pos <= _lastErrorPos)
+        if (_pos <= _lastErrorPos || _tooDeepReported)
         {
+            // After "nested too deep" the parser skips to the end of the file, so what it finds there is only a consequence.
             return;
         }
 
@@ -285,9 +286,9 @@ internal sealed partial class ParserImpl
         {
             if (!_tooDeepReported && _speculating == 0)
             {
-                _tooDeepReported = true;
                 _lastErrorPos = -1;
                 Report(SyntaxCodes.TooDeep, "The code is nested more than " + Parser.MaxNesting.ToString(CultureInfo.InvariantCulture) + " levels deep (expressions, blocks and initializers); simplify or split it.", SpanOf(Cur));
+                _tooDeepReported = true;
             }
 
             _speculationFailed = true;
@@ -679,8 +680,10 @@ internal sealed partial class ParserImpl
             }
             else if (word == "packoffset" && Peek(1).Kind == TokenKind.LParen)
             {
+                // The annotation starts at the keyword, where DXC reports misplaced packoffsets.
+                var keyword = SpanOf(Cur);
                 Advance();
-                var p = ParsePackOffset(start);
+                var p = ParsePackOffset(keyword);
                 if (p is not null)
                 {
                     list.Add(p);
@@ -1108,7 +1111,29 @@ internal sealed partial class ParserImpl
             ann.AddRange(ParseAnnotations());
         }
 
-        return new Declarator(SpanFrom(name.Span), name, dims, ann, init) { BitWidth = bits };
+        // Effect-style state block: SamplerState S { Filter = ...; };  The block is skipped (by depth, no recursion).
+        SourceSpan? stateBlock = null;
+        if (init is null && At(TokenKind.LBrace))
+        {
+            stateBlock = SpanOf(Cur);
+            int depth = 0;
+            while (!AtEof)
+            {
+                var k = Advance().Kind;
+                if (k == TokenKind.LBrace)
+                {
+                    depth++;
+                }
+                else if (k == TokenKind.RBrace && --depth == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        var decl = new Declarator(SpanFrom(name.Span), name, dims, ann, init) { BitWidth = bits };
+        decl.StateBlock = stateBlock;
+        return decl;
     }
 
     private FunctionDeclaration ParseFunctionRest(List<AttributeSyntax> attrs, Modifiers mods, TypeSyntax returnType, QualifiedName name, IReadOnlyList<TemplateParameter> template, SourceSpan start)
@@ -1134,6 +1159,12 @@ internal sealed partial class ParserImpl
             ps.Add(ParseParameter());
             if (!Accept(TokenKind.Comma))
             {
+                break;
+            }
+
+            if (At(TokenKind.RParen))
+            {
+                Report(SyntaxCodes.ExpectedType, "Expected a parameter type after ',' but found ')'. Remove the comma or add the missing parameter.", SpanOf(Cur));
                 break;
             }
 
