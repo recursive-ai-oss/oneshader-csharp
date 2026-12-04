@@ -43,6 +43,9 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
   Integer typed buffers (`RWBuffer`) without `[[vk::image_format]]` take `R32ui` / `R32i` when an atomic uses them, as DXC picks the format from the element type.
   `ByteAddressBuffer.Load<T>` / `Store<T>` read 64-bit integers and `double` (and vectors and structs of them) as two 32-bit words, low word first;
   a 64-bit struct member is aligned to 8 bytes, as DXC lays it out.
+  A struct or array in `Load<T>` / `Store<T>` has the layout of a `StructuredBuffer<T>` element (vector-relaxed std430), not the C-style layout `sizeof`
+  reports: `struct { float a; uint2 b; }` takes 16 bytes. Matrices move as their columns one after another with no padding, whatever the declared
+  packing, and `bool` is a 32-bit word (nonzero reads as true, true stores 1). Every target uses the same bytes. An access over 4096 bytes is refused (OSH0350).
 - **Stage variables.** Arrays and matrices (at least 2x2) become one variable per element or row, each with its own
   location, which occupies the same locations as DXC's single array-typed variable. Clip and cull distances are the
   exception: every `SV_ClipDistance`/`SV_CullDistance` variable of an entry point is a slice of one `ClipDistance` /

@@ -426,25 +426,76 @@ internal sealed partial class Checker
 
     // ------------------------------------------------------------ byte-address buffers
 
-    private static bool ByteAddressable(HlslType t, out string why)
+    /// <summary>Most 32-bit words one templated byte-address access may unroll into; larger aggregates are read in a loop instead.</summary>
+    private const int MaxByteAddressWords = 4096;
+
+    private bool ByteAddressable(HlslType t, out string why)
+    {
+        if (!ByteAddressableParts(t, out why, 0))
+        {
+            return false;
+        }
+
+        if (t is StructType or ArrayType)
+        {
+            // Members sit where a StructuredBuffer element's members do, so the type must have such a layout.
+            if (!BufferLayout.TryCompute(t, BufferLayoutRules.StorageBuffer, _opt.Layout, out var layout, out string? error))
+            {
+                why = error ?? "the type has no buffer layout";
+                return false;
+            }
+
+            if (layout!.Size > MaxByteAddressWords * 4)
+            {
+                why = "it is larger than " + (MaxByteAddressWords * 4) + " bytes; read it in pieces with a loop";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool ByteAddressableParts(HlslType t, out string why, int depth)
     {
         why = "";
+        if (depth > 64)
+        {
+            why = "it is nested too deeply";
+            return false;
+        }
+
         switch (t)
         {
             case ScalarType s:
-                if (s.ScalarKind == ScalarKind.Bool || TypeOps.BitWidth(s) is not (32 or 64))
+                if (s.ScalarKind != ScalarKind.Bool && TypeOps.BitWidth(s) is not (32 or 64))
                 {
-                    why = "only 32-bit and 64-bit int, uint and float values can be read from a byte-address buffer";
+                    why = "only 32-bit and 64-bit int, uint and float values and 32-bit bools can be read from a byte-address buffer";
                     return false;
                 }
 
                 return true;
             case VectorType v:
-                return ByteAddressable(v.Element, out why);
+                return ByteAddressableParts(v.Element, out why, depth + 1);
+            case MatrixType m:
+                if (m.Element.ScalarKind == ScalarKind.Bool)
+                {
+                    why = "bool matrices have no storage format; use an int matrix";
+                    return false;
+                }
+
+                return ByteAddressableParts(m.Element, out why, depth + 1);
+            case ArrayType a:
+                if (a.Length <= 0)
+                {
+                    why = "an unsized array has no length to read";
+                    return false;
+                }
+
+                return ByteAddressableParts(a.Element, out why, depth + 1);
             case StructType st:
                 foreach (var f in st.Fields)
                 {
-                    if (!ByteAddressable(f.Type, out why))
+                    if (!ByteAddressableParts(f.Type, out why, depth + 1))
                     {
                         return false;
                     }
@@ -452,7 +503,7 @@ internal sealed partial class Checker
 
                 return true;
             default:
-                why = "matrices, arrays and resources are not supported; load the components with Load2/Load3/Load4 or a struct of scalars and vectors";
+                why = "resources and other opaque types cannot live in a buffer";
                 return false;
         }
     }

@@ -217,8 +217,27 @@ RWByteAddressBuffer Bytes;
             ["c.hlsl(5,4): error OSH0307: 'Store' writes the buffer, but 'ByteAddressBuffer' is read-only. Declare it RWByteAddressBuffer."],
             Diags(Cs("In.Store(0, 1u);", "ByteAddressBuffer In;")));
         Assert.Equal(
-            ["c.hlsl(5,14): error OSH0350: 'Load<float4x4>' is not supported: matrices, arrays and resources are not supported; load the components with Load2/Load3/Load4 or a struct of scalars and vectors."],
-            Diags(Cs("float4x4 m = In.Load<float4x4>(0);", "ByteAddressBuffer In;")));
+            ["c.hlsl(5,13): error OSH0350: 'Load<bool2x2>' is not supported: bool matrices have no storage format; use an int matrix."],
+            Diags(Cs("bool2x2 m = In.Load<bool2x2>(0);", "ByteAddressBuffer In;")));
+        Assert.Equal(
+            ["c.hlsl(5,23): error OSH0350: 'Load<Texture2D<float4>>' is not supported: resources and other opaque types cannot live in a buffer."],
+            Diags(Cs("Texture2D<float4> m = In.Load<Texture2D<float4> >(0);", "ByteAddressBuffer In;")));
+    }
+
+    [Fact]
+    public void ByteAddressAggregatesUseTheStructuredBufferElementLayout()
+    {
+        // Inner is 12 bytes by sizeof but 16 as a structured-buffer element (the uint2 aligns to 8), so Rec.flag sits at 32, not 28.
+        var r = Valid(Cs(@"
+    Rec a = In.Load<Rec>(0);
+    Out.Store<Rec>(0, a);
+    float2x3 m = In.Load<float2x3>(256);
+    Out.Store<float2x3>(256, m);
+    Arr t = In.Load<Arr>(512);
+    Out.Store<Arr>(512, t);", "struct Arr { float t[3]; };\nstruct Inner { float a; uint2 b; };\nstruct Rec { float3 v; float s; Inner n; uint flag; bool ok; };\nByteAddressBuffer In;\nRWByteAddressBuffer Out;"));
+        // Rec: v, s, Inner.a, Inner.b, flag, ok = 6; float2x3 is three column vectors; the array is three scalars.
+        Assert.Equal(12, Count(r, Opcode.ByteAddressLoad));
+        Assert.Equal(12, Count(r, Opcode.ByteAddressStore));
     }
 
     [Fact]

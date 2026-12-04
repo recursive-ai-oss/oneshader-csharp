@@ -1,0 +1,6 @@
+# Load<T> and Store<T> of a struct of scalars, vectors, and a nested struct on a byte-address buffer.
+case byte_address_struct
+shader types/byte_address_struct.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : 1.25 2.25 3.25 4.25 5.25 0.0 7u 9u 0u 0.0 0.0 0.0 0i -3i -6i -9i 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 101.25 102.25 103.25 104.25 105.25 0.0 8u 10u 1u 0.0 0.0 0.0 -1i -4i -7i -10i 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0
+storage 0 1 out size=192

@@ -97,73 +97,101 @@ internal sealed partial class Lowerer
         }
     }
 
-    /// <summary>The byte alignment of a value in a byte-address buffer: its widest scalar, so a 64-bit member of a struct starts on an 8-byte boundary as DXC lays it out.</summary>
-    private static int ByteAlign(HlslType t)
-    {
-        switch (t)
-        {
-            case VectorType v:
-                return ByteAlign(v.Element);
-            case StructType st:
-            {
-                int a = 4;
-                foreach (var f in st.Fields)
-                {
-                    a = int.Max(a, ByteAlign(f.Type));
-                }
-
-                return a;
-            }
-
-            default:
-                return t is ScalarType sc && TypeOps.BitWidth(sc) == 64 ? 8 : 4;
-        }
-    }
-
-    private static int AlignUp(int offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
-
-    private static int ByteSize(HlslType t)
-    {
-        switch (t)
-        {
-            case VectorType v:
-                return ByteSize(v.Element) * v.Count;
-            case StructType st:
-            {
-                int sum = 0;
-                foreach (var f in st.Fields)
-                {
-                    sum = AlignUp(sum, ByteAlign(f.Type)) + ByteSize(f.Type);
-                }
-
-                return AlignUp(sum, ByteAlign(st));
-            }
-
-            default:
-                return t is ScalarType sc && TypeOps.BitWidth(sc) == 64 ? 8 : 4;
-        }
-    }
-
     private IrValue AddBytes(IrValue offset, int bytes) =>
         bytes == 0 ? offset : _b.Binary(Opcode.Add, offset, Constant.UInt((uint)bytes));
 
-    private IrValue LoadBytes(IrValue buf, IrValue offset, HlslType t, int depth = 0)
+    /// <summary>
+    /// The layout a struct or array has as an element of a structured buffer: DXC reads and writes <c>Load&lt;T&gt;</c> and
+    /// <c>Store&lt;T&gt;</c> at those member offsets (vector-relaxed std430), not at the C-style offsets sizeof reports.
+    /// </summary>
+    private TypeLayout? ByteLayout(HlslType t)
     {
+        if (t is not (StructType or ArrayType))
+        {
+            return null;
+        }
+
+        if (BufferLayout.TryCompute(t, BufferLayoutRules.StorageBuffer, _mod.LayoutOptions, out var l, out string? why))
+        {
+            return l;
+        }
+
+        Fail("'" + t + "' cannot be read from or written to a byte-address buffer: " + why + ".", default);
+        return null;
+    }
+
+    private IrValue LoadBytes(IrValue buf, IrValue offset, HlslType t, TypeLayout? layout = null, bool layoutDone = false)
+    {
+        if (!layoutDone)
+        {
+            layout = ByteLayout(t);
+        }
+
         switch (t)
         {
-            case StructType st when depth < 32:
+            case StructType st when layout is not null:
             {
                 var parts = new IrValue[st.Fields.Count];
-                int at = 0;
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    at = AlignUp(at, ByteAlign(st.Fields[i].Type));
-                    parts[i] = LoadBytes(buf, AddBytes(offset, at), st.Fields[i].Type, depth + 1);
-                    at += ByteSize(st.Fields[i].Type);
+                    var m = layout.Members[i];
+                    parts[i] = LoadBytes(buf, AddBytes(offset, m.Offset), st.Fields[i].Type, m.Layout, true);
                 }
 
                 return _b.Construct(st, parts);
             }
+
+            case ArrayType at when layout is not null:
+            {
+                var parts = new IrValue[at.Length];
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    parts[i] = LoadBytes(buf, AddBytes(offset, i * layout.ArrayStride), at.Element, layout.Element, true);
+                }
+
+                return _b.Construct(at, parts);
+            }
+
+            case MatrixType mt:
+            {
+                // DXC moves a matrix as its columns one after another with no padding, whatever its declared packing.
+                int es = mt.Element.StorageBytes(false) == 8 ? 8 : 4;
+                HlslType colType = mt.Rows == 1 ? mt.Element : HlslType.Vector(mt.Element, mt.Rows);
+                var cols = new IrValue[mt.Columns];
+                for (int c = 0; c < cols.Length; c++)
+                {
+                    cols[c] = LoadBytes(buf, AddBytes(offset, c * mt.Rows * es), colType, null, true);
+                }
+
+                var rows = new IrValue[mt.Rows];
+                for (int r = 0; r < rows.Length; r++)
+                {
+                    var cells = new IrValue[mt.Columns];
+                    for (int c = 0; c < cells.Length; c++)
+                    {
+                        cells[c] = mt.Rows == 1 ? cols[c] : _b.Extract(cols[c], mt.Element, r);
+                    }
+
+                    rows[r] = mt.Columns == 1 ? cells[0] : _b.Construct(HlslType.Vector(mt.Element, mt.Columns), cells);
+                }
+
+                return _b.Construct(mt, rows);
+            }
+
+            case VectorType bv when bv.Element.ScalarKind == ScalarKind.Bool:
+            {
+                // A bool is a 32-bit word: nonzero reads as true.
+                var lanes = new IrValue[bv.Count];
+                for (int i = 0; i < lanes.Length; i++)
+                {
+                    lanes[i] = LoadBytes(buf, AddBytes(offset, 4 * i), ScalarType.Bool, null, true);
+                }
+
+                return _b.Construct(bv, lanes);
+            }
+
+            case ScalarType { ScalarKind: ScalarKind.Bool }:
+                return _b.Compare(Opcode.Ne, _b.Emit(Opcode.ByteAddressLoad, ScalarType.UInt, buf, offset), Constant.UInt(0));
 
             case ScalarType or VectorType when t.ScalarElement is { } wide && TypeOps.BitWidth(wide) == 64:
             {
@@ -196,24 +224,68 @@ internal sealed partial class Lowerer
         }
     }
 
-    private void StoreBytes(IrValue buf, IrValue offset, IrValue value, int depth = 0)
+    private void StoreBytes(IrValue buf, IrValue offset, IrValue value, TypeLayout? layout = null, bool layoutDone = false)
     {
         var t = value.Type;
+        if (!layoutDone)
+        {
+            layout = ByteLayout(t);
+        }
+
         switch (t)
         {
-            case StructType st when depth < 32:
+            case StructType st when layout is not null:
             {
-                int at = 0;
                 for (int i = 0; i < st.Fields.Count; i++)
                 {
-                    var f = st.Fields[i].Type;
-                    at = AlignUp(at, ByteAlign(f));
-                    StoreBytes(buf, AddBytes(offset, at), _b.Extract(value, f, i), depth + 1);
-                    at += ByteSize(f);
+                    var m = layout.Members[i];
+                    StoreBytes(buf, AddBytes(offset, m.Offset), _b.Extract(value, st.Fields[i].Type, i), m.Layout, true);
                 }
 
                 break;
             }
+
+            case ArrayType at when layout is not null:
+            {
+                for (int i = 0; i < at.Length; i++)
+                {
+                    StoreBytes(buf, AddBytes(offset, i * layout.ArrayStride), _b.Extract(value, at.Element, i), layout.Element, true);
+                }
+
+                break;
+            }
+
+            case MatrixType mt:
+            {
+                int es = mt.Element.StorageBytes(false) == 8 ? 8 : 4;
+                HlslType colType = mt.Rows == 1 ? mt.Element : HlslType.Vector(mt.Element, mt.Rows);
+                for (int c = 0; c < mt.Columns; c++)
+                {
+                    var cells = new IrValue[mt.Rows];
+                    for (int r = 0; r < cells.Length; r++)
+                    {
+                        cells[r] = _b.Extract(value, mt.Element, r, c);
+                    }
+
+                    StoreBytes(buf, AddBytes(offset, c * mt.Rows * es), mt.Rows == 1 ? cells[0] : _b.Construct(colType, cells), null, true);
+                }
+
+                break;
+            }
+
+            case VectorType bv when bv.Element.ScalarKind == ScalarKind.Bool:
+            {
+                for (int i = 0; i < bv.Count; i++)
+                {
+                    StoreBytes(buf, AddBytes(offset, 4 * i), _b.Extract(value, bv.Element, i), null, true);
+                }
+
+                break;
+            }
+
+            case ScalarType { ScalarKind: ScalarKind.Bool }:
+                _b.Emit(Opcode.ByteAddressStore, HlslType.Void, buf, offset, _b.Select(value, Constant.UInt(1), Constant.UInt(0)));
+                break;
 
             case ScalarType or VectorType when t.ScalarElement is { } wide && TypeOps.BitWidth(wide) == 64:
             {
