@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.3]
+
 - Fixed: `ByteAddressBuffer.Load<T>` and `RWByteAddressBuffer.Store<T>` place the members of a struct where a `StructuredBuffer<T>` element has them, as DXC does (a nested `struct { float a; uint2 b; }` takes 16 bytes, not the 12 `sizeof` reports), and now accept matrices, arrays and structs holding them, and `bool` (a 32-bit word: nonzero reads as true, true stores 1). A matrix moves as its columns one after another with no padding, whatever its declared packing. Before, matrices and arrays were refused (OSH0350) and nested structs landed at the wrong offsets. The same bytes on SPIR-V, MSL and WGSL. An access that unrolls to more than 4096 bytes is refused with a hint to read it in pieces.
 - Language: a local texture, sampler or buffer variable can be chosen at run time, as DXC allows: `Texture2D<float4> t = c > 0 ? A : B;`, a variable assigned in the arms of an `if` (or a `switch`, or a loop) and used afterwards, a copy of such a variable, and a conditional passed straight to a function that takes a resource. Each use is compiled once per candidate under a `switch`, so it works on SPIR-V, MSL and WGSL alike. Before, these were refused with OSH0331. A candidate must still be a fixed resource: an element of a resource array picked by a run-time index is OSH0331, with the line of the assignment.
 - Fixed: the shader model 6.6 64-bit atomics on `RWByteAddressBuffer` (`InterlockedAdd64`, `InterlockedMin64`, `InterlockedMax64`, `InterlockedAnd64`, `InterlockedOr64`, `InterlockedXor64`, `InterlockedExchange64`, `InterlockedCompareExchange64`, `InterlockedCompareStore64`) were refused with OSH0308. They compile for SPIR-V (a second, aliased 64-bit view of the buffer; the reflection requires `Int64` and `Int64Atomics`). MSL keeps its one form, unsigned `InterlockedMax64`/`InterlockedMin64` with the result unused, and reports OSH5102 for the others; WGSL reports OSH5202.
@@ -15,6 +17,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Fixed: atomics on an element of an `RWTexture1D`, `RWTexture2D`, `RWTexture3D` or array of them with `uint` or `int` texels and no `[[vk::image_format]]` were refused with OSH0314. Like DXC, such a texture gets the format `r32ui` or `r32i` when an atomic uses it; an explicit format that is not r32ui/r32i is still OSH0314.
 - Fixed (MSL): `SampleBias` on a `Texture1D` or `Texture1DArray` emitted `bias(...)`, which Metal's 1D `sample` overloads do not take; the argument is now left out, as for `SampleLevel`.
 - Fixed (SPIR-V): a `tbuffer` is now a storage-buffer block that is the struct of its members itself, `NonWritable`, with the same member offsets, as DXC emits it. It was wrapped in a runtime array (a block with an array stride) like a structured buffer's element 0. Reflection, the binding, the generated C# and the MSL and WGSL output are unchanged.
+
 ## [1.7.2]
 
 - Tool package: `oneshader` now runs on any newer major .NET (roll forward to the latest major), so a machine with only .NET 11 or later can run it; before, it refused to start without a .NET 10 runtime. The package asks for .NET 10.0.0 or later rather than the patch of the SDK that built it. The NativeAOT single-file binary is unchanged.
@@ -183,6 +186,7 @@ First preview.
 - MSBuild integration: `*.hlsl` compiled during `dotnet build`, errors on the HLSL line, embedded SPIR-V and generated C# structs, vertex inputs and binding constants.
 - Known limits: SPIR-V only; single resources only (no resource arrays); no templates, member functions, operator overloads or wave intrinsics yet; `dotnet build` only.
 
+[1.7.3]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.3
 [1.7.2]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.2
 [1.7.1]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.1
 [1.7.0]: https://github.com/recursive-ai-oss/oneshader-csharp/releases/tag/v1.7.0
