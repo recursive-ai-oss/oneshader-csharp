@@ -323,7 +323,7 @@ internal sealed partial class Checker
                     continue;
                 }
 
-                var vs = new VariableSymbol(p.Name, p.Decl.Name!.Span, VarKind.Param, p.Type, p.Mods) { Parameter = p.Decl };
+                var vs = new VariableSymbol(p.Name, p.Decl.Name!.Span, VarKind.Param, p.Type, p.Mods) { Parameter = p.Decl, DependsOnTemplateParameter = _instDepth > 0 && MentionsTemplateParameter(p.Decl.Type) };
                 Define(_scope, vs);
                 p.Symbol = vs;
             }
@@ -652,6 +652,7 @@ internal sealed partial class Checker
                 Declarator = d,
                 Initializer = d.Initializer,
                 IrName = staticLocal ? (_fn?.IrName ?? _fn?.Name ?? "") + "." + d.Name.Text : null,
+                DependsOnTemplateParameter = _instDepth > 0 && MentionsTemplateParameter(v.Type),
             };
             if (staticLocal)
             {

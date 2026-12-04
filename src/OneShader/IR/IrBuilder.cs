@@ -21,6 +21,9 @@ public sealed class IrBuilder
         _function = function;
     }
 
+    /// <summary>When set, every instruction this builder appends is counted against it, and crossing the limit stops the compile with a limit diagnostic.</summary>
+    internal InstructionBudget? Budget { get; set; }
+
     /// <summary>The block that receives new instructions.</summary>
     public BasicBlock? Block { get; set; }
 
@@ -46,6 +49,7 @@ public sealed class IrBuilder
             throw new InvalidOperationException("Block already ends in a terminator.");
         }
 
+        Budget?.Spend(Span);
         var i = new Instruction(op, type, new List<IrValue>(operands)) { Span = Span, Parent = Block };
         if (Precise && op is Opcode.Add or Opcode.Sub or Opcode.Mul or Opcode.Div or Opcode.Rem or Opcode.Neg or Opcode.MatMul && type.ScalarElement is { IsFloatingPoint: true })
         {
@@ -60,6 +64,7 @@ public sealed class IrBuilder
     public Instruction Alloca(HlslType valueType, string? name = null)
     {
         var entry = _function.Entry ?? throw new InvalidOperationException("The function has no entry block.");
+        Budget?.Spend(Span);
         var i = new Instruction(Opcode.Alloca, new PointerType(AddressSpace.Function, valueType), new List<IrValue>())
         {
             Span = Span,
@@ -248,5 +253,27 @@ public sealed class IrBuilder
         header.MergeBlock = merge;
         header.ContinueBlock = continueBlock;
         header.Hint = hint;
+    }
+}
+
+/// <summary>How many instructions lowering may still create for one module.</summary>
+internal sealed class InstructionBudget
+{
+    private int _left;
+
+    public InstructionBudget(int limit)
+    {
+        Limit = limit;
+        _left = limit;
+    }
+
+    public int Limit { get; }
+
+    public void Spend(SourceSpan at)
+    {
+        if (--_left < 0)
+        {
+            throw new CompileLimitException("The shader needs more than " + Limit.ToString(System.Globalization.CultureInfo.InvariantCulture) + " IR instructions in one compile, which is the limit (CompileOptions.MaxIrInstructions). Split the code into several shaders or reduce loops over large constant ranges and repeated statements.", at);
+        }
     }
 }

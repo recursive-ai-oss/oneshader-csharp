@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using OneShader.Types;
 
 namespace OneShader.Semantics;
@@ -397,7 +398,72 @@ internal static class TypeOps
     }
 
     /// <summary>True when values of the type can be held in a local variable (not a resource or void).</summary>
+    /// <summary>
+    /// How many levels of structs and arrays may contain one another. Layout, constant and reflection walks all recurse over the nesting and
+    /// stop at 64, so the front end refuses deeper types instead of letting them degrade silently there.
+    /// </summary>
+    public const int MaxTypeNesting = 60;
+
     public static bool IsValueType(HlslType t) => IsValueType(t, 0);
+
+    /// <summary>True when a struct or array type holds a member whose own declaration failed, so the failure is already reported.</summary>
+    public static bool HasFailedMember(HlslType t, int depth = 0)
+    {
+        switch (t)
+        {
+            case ArrayType a:
+                return depth <= MaxTypeNesting + 1 && HasFailedMember(a.Element, depth + 1);
+            case StructType s when depth <= MaxTypeNesting + 1:
+                foreach (var f in s.Fields)
+                {
+                    if (f.Type.IsError || HasFailedMember(f.Type, depth + 1))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>True when structs and arrays nest more than <see cref="MaxTypeNesting"/> levels (memoised per struct, so a type that repeats a member does not take exponential time).</summary>
+    public static bool IsNestedTooDeep(HlslType t) => Height(t, [], 0) > MaxTypeNesting;
+
+    // Levels of containment below (and including) this type; stops counting once past the limit.
+    private static int Height(HlslType t, Dictionary<StructType, int> memo, int depth)
+    {
+        if (depth > MaxTypeNesting + 1)
+        {
+            return MaxTypeNesting + 2;
+        }
+
+        switch (t)
+        {
+            case ArrayType a:
+                return 1 + Height(a.Element, memo, depth + 1);
+            case StructType s:
+            {
+                if (memo.TryGetValue(s, out int known))
+                {
+                    return known;
+                }
+
+                int below = 0;
+                foreach (var f in s.Fields)
+                {
+                    below = Math.Max(below, Height(f.Type, memo, depth + 1));
+                }
+
+                memo[s] = 1 + below;
+                return 1 + below;
+            }
+
+            default:
+                return 0;
+        }
+    }
 
     // The depth counts through structs and arrays alike: a struct that holds an array of itself must end the walk too.
     private static bool IsValueType(HlslType t, int depth)
@@ -407,9 +473,9 @@ internal static class TypeOps
             case ScalarType or VectorType or MatrixType or EnumType:
                 return true;
             case ArrayType a:
-                return depth <= 32 && IsValueType(a.Element, depth + 1);
+                return depth <= MaxTypeNesting && IsValueType(a.Element, depth + 1);
             case StructType s:
-                if (depth > 32)
+                if (depth > MaxTypeNesting)
                 {
                     return false;
                 }

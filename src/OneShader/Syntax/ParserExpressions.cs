@@ -784,7 +784,8 @@ internal sealed partial class ParserImpl
         if (Peek(i).Kind == TokenKind.Less && (BuiltinTypes.IsTemplateTypeName(last) || _templateNames.Contains(last)))
         {
             int angle = 0;
-            int limit = i + 64;
+            // Room for the deepest nesting the parser accepts: each level is a name, '<' and a closing '>'.
+            int limit = i + (3 * Parser.MaxNesting) + 16;
             while (i < limit)
             {
                 var k = Peek(i).Kind;
