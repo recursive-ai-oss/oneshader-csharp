@@ -25,7 +25,7 @@ internal sealed partial class Lowerer
             var word = _b.Binary(Opcode.Shr, Coerce(Rv(c.Arguments[0]), ScalarType.UInt), Constant.UInt(2));
             pointer = buf is null ? null : _b.AccessChain(buf, ScalarType.UInt, word);
         }
-        else if (StripScalarSwizzle(c.Arguments[0]) is IndexExpression { Target.Type: ResourceType { IsTexture: true } } tix)
+        else if (StripScalarSwizzle(c.Arguments[0]) is IndexExpression { Target.Type: ResourceType { IsTexture: true } or ResourceType { ResourceKind: ResourceTypeKind.RWBuffer } } tix)
         {
             texture = ResourcePointer(tix.Target);
             int dims = tix.Index.Type is VectorType iv ? iv.Count : 1;
@@ -89,25 +89,50 @@ internal sealed partial class Lowerer
         }
     }
 
+    /// <summary>The byte alignment of a value in a byte-address buffer: its widest scalar, so a 64-bit member of a struct starts on an 8-byte boundary as DXC lays it out.</summary>
+    private static int ByteAlign(HlslType t)
+    {
+        switch (t)
+        {
+            case VectorType v:
+                return ByteAlign(v.Element);
+            case StructType st:
+            {
+                int a = 4;
+                foreach (var f in st.Fields)
+                {
+                    a = int.Max(a, ByteAlign(f.Type));
+                }
+
+                return a;
+            }
+
+            default:
+                return t is ScalarType sc && TypeOps.BitWidth(sc) == 64 ? 8 : 4;
+        }
+    }
+
+    private static int AlignUp(int offset, int alignment) => (offset + alignment - 1) / alignment * alignment;
+
     private static int ByteSize(HlslType t)
     {
         switch (t)
         {
             case VectorType v:
-                return 4 * v.Count;
+                return ByteSize(v.Element) * v.Count;
             case StructType st:
             {
                 int sum = 0;
                 foreach (var f in st.Fields)
                 {
-                    sum += ByteSize(f.Type);
+                    sum = AlignUp(sum, ByteAlign(f.Type)) + ByteSize(f.Type);
                 }
 
-                return sum;
+                return AlignUp(sum, ByteAlign(st));
             }
 
             default:
-                return 4;
+                return t is ScalarType sc && TypeOps.BitWidth(sc) == 64 ? 8 : 4;
         }
     }
 
@@ -124,11 +149,30 @@ internal sealed partial class Lowerer
                 int at = 0;
                 for (int i = 0; i < parts.Length; i++)
                 {
+                    at = AlignUp(at, ByteAlign(st.Fields[i].Type));
                     parts[i] = LoadBytes(buf, AddBytes(offset, at), st.Fields[i].Type, depth + 1);
                     at += ByteSize(st.Fields[i].Type);
                 }
 
                 return _b.Construct(st, parts);
+            }
+
+            case ScalarType or VectorType when t.ScalarElement is { } wide && TypeOps.BitWidth(wide) == 64:
+            {
+                // A 64-bit element is two 32-bit words, low word first, as DXC reads it.
+                var pair = HlslType.Vector(ScalarType.UInt, 2);
+                if (t is not VectorType wv)
+                {
+                    return _b.Bitcast(_b.Emit(Opcode.ByteAddressLoad, pair, buf, offset), t);
+                }
+
+                var lanes = new IrValue[wv.Count];
+                for (int i = 0; i < lanes.Length; i++)
+                {
+                    lanes[i] = _b.Bitcast(_b.Emit(Opcode.ByteAddressLoad, pair, buf, AddBytes(offset, 8 * i)), wv.Element);
+                }
+
+                return _b.Construct(wv, lanes);
             }
 
             case ScalarType or VectorType:
@@ -155,8 +199,26 @@ internal sealed partial class Lowerer
                 for (int i = 0; i < st.Fields.Count; i++)
                 {
                     var f = st.Fields[i].Type;
+                    at = AlignUp(at, ByteAlign(f));
                     StoreBytes(buf, AddBytes(offset, at), _b.Extract(value, f, i), depth + 1);
                     at += ByteSize(f);
+                }
+
+                break;
+            }
+
+            case ScalarType or VectorType when t.ScalarElement is { } wide && TypeOps.BitWidth(wide) == 64:
+            {
+                var pair = HlslType.Vector(ScalarType.UInt, 2);
+                if (t is not VectorType wv)
+                {
+                    _b.Emit(Opcode.ByteAddressStore, HlslType.Void, buf, offset, _b.Bitcast(value, pair));
+                    break;
+                }
+
+                for (int i = 0; i < wv.Count; i++)
+                {
+                    _b.Emit(Opcode.ByteAddressStore, HlslType.Void, buf, AddBytes(offset, 8 * i), _b.Bitcast(_b.Extract(value, wv.Element, i), pair));
                 }
 
                 break;

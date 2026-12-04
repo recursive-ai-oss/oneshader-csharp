@@ -657,7 +657,7 @@ internal sealed partial class MslEmitter
                 clipLength = ca.Length;
                 return "float " + member + " [[clip_distance]] [" + Inv(ca.Length) + "];";
             case BuiltIn.FragDepth when stage == ShaderStage.Pixel:
-                return "float " + member + " [[depth(any)]];";
+                return "float " + member + (g.DepthDirection > 0 ? " [[depth(greater)]];" : g.DepthDirection < 0 ? " [[depth(less)]];" : " [[depth(any)]];");
             case BuiltIn.SampleMask when stage == ShaderStage.Pixel:
                 return "uint " + member + " [[sample_mask]];";
             case BuiltIn.CullDistance:

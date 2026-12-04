@@ -17,7 +17,6 @@ internal sealed partial class Lowerer
     private readonly Dictionary<Constant, double> _exactLiterals = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<FunctionSymbol, IrFunction> _fns = [];
     private readonly HashSet<string> _fnNames = new(StringComparer.Ordinal);
-    private IrFunction? _initFn;
     private IrFunction _f = null!;
     private IrBuilder _b = null!;
     private bool _terminated;
@@ -169,35 +168,89 @@ internal sealed partial class Lowerer
     private readonly List<VariableSymbol> _pendingInit = [];
     private bool _inStaticInit;
 
-    /// <summary>The function that runs non-constant static initializers; null when there are none.</summary>
-    private IrFunction? EnsureInit()
+    private readonly List<(IrValue Global, IrFunction Init)> _initFns = [];
+    private bool _initsBuilt;
+
+    /// <summary>
+    /// Builds one function per non-constant static initializer, in declaration order. Each entry point calls only the ones it can reach,
+    /// so a specialization constant or resource read by an initializer reaches only the entry points that use the variable.
+    /// </summary>
+    private void EnsureInit()
     {
-        if (_pendingInit.Count == 0)
+        if (_initsBuilt)
         {
-            return null;
+            return;
         }
 
-        if (_initFn is not null)
-        {
-            return _initFn;
-        }
-
-        var f = new IrFunction(UniqueFunctionName("init_globals"), HlslType.Void);
-        _mod.Functions.Add(f);
-        _initFn = f;
-        BeginFunction(f);
-        _inStaticInit = true;
+        _initsBuilt = true;
         foreach (var v in _pendingInit)
         {
+            var f = new IrFunction(UniqueFunctionName("init_" + (v.IrName ?? v.Name)), HlslType.Void);
+            _mod.Functions.Add(f);
+            BeginFunction(f);
+            _inStaticInit = true;
             _span = v.Span;
             var val = LowerInitializer(v.Initializer!, v.Type);
             _b.Store((IrValue)v.Ir!, val);
+            _inStaticInit = false;
+            _b.Return();
+            _initFns.Add(((IrValue)v.Ir!, f));
+        }
+    }
+
+    /// <summary>Calls the initializers of the static variables that <paramref name="body"/> (or what it calls) touches, directly or through another initializer.</summary>
+    private void CallReachableInits(IrFunction body)
+    {
+        if (_initFns.Count == 0)
+        {
+            return;
         }
 
-        _inStaticInit = false;
+        var needed = new HashSet<IrValue>(ReferenceEqualityComparer.Instance);
+        var seen = new HashSet<IrFunction>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<IrFunction>();
+        pending.Push(body);
+        var initOf = new Dictionary<IrValue, IrFunction>(ReferenceEqualityComparer.Instance);
+        foreach (var (g, f) in _initFns)
+        {
+            initOf[g] = f;
+        }
 
-        _b.Return();
-        return f;
+        while (pending.Count > 0)
+        {
+            var f = pending.Pop();
+            if (!seen.Add(f))
+            {
+                continue;
+            }
+
+            foreach (var blk in f.Blocks)
+            {
+                foreach (var inst in blk.Instructions)
+                {
+                    foreach (var op in inst.Operands)
+                    {
+                        if (initOf.TryGetValue(op, out var init) && needed.Add(op))
+                        {
+                            pending.Push(init);
+                        }
+                    }
+
+                    if (inst.Callee is { } callee)
+                    {
+                        pending.Push(callee);
+                    }
+                }
+            }
+        }
+
+        foreach (var (g, f) in _initFns)
+        {
+            if (needed.Contains(g))
+            {
+                _b.Call(f);
+            }
+        }
     }
 
     private string UniqueFunctionName(string name)
@@ -539,10 +592,7 @@ internal sealed partial class Lowerer
             }
         }
 
-        if (EnsureInit() is { } init)
-        {
-            _b.Call(init);
-        }
+        CallReachableInits(body);
 
         FillLaneGlobals(body, ep);
 

@@ -244,6 +244,15 @@ internal sealed partial class SpirvEmitter
                 if (_ep.WritesDepth || HasBuiltInOutput(BuiltIn.FragDepth))
                 {
                     SpirvModule.Put(_s.ExecutionModes, Op.ExecutionMode, fn, 12); // DepthReplacing
+                    foreach (var o in _ep.Outputs)
+                    {
+                        // SV_DepthGreaterEqual / SV_DepthLessEqual promise the driver which way the depth moves, so early depth tests stay on.
+                        if (o.BuiltIn == BuiltIn.FragDepth && o.DepthDirection != 0)
+                        {
+                            SpirvModule.Put(_s.ExecutionModes, Op.ExecutionMode, fn, o.DepthDirection > 0 ? 14u : 15u); // DepthGreater / DepthLess
+                            break;
+                        }
+                    }
                 }
 
                 break;

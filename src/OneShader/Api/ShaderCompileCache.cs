@@ -115,7 +115,19 @@ public sealed class ShaderCompileCache
         var slot = _slots.GetOrAdd(key, static _ => new Slot());
         while (true)
         {
-            ct.ThrowIfCancellationRequested();
+            if (ct.IsCancellationRequested)
+            {
+                lock (slot)
+                {
+                    if (slot.Result is null && slot.Running is null)
+                    {
+                        _slots.TryRemove(new KeyValuePair<string, Slot>(key, slot));
+                    }
+                }
+
+                ct.ThrowIfCancellationRequested();
+            }
+
             CompileResult? cached;
             List<Probe> probes;
             lock (slot)
@@ -185,23 +197,31 @@ public sealed class ShaderCompileCache
             }
             catch (OperationCanceledException)
             {
-                lock (slot)
-                {
-                    slot.Running = null;
-                }
-
+                Abandon(key, slot);
                 mine.SetCanceled(ct);
                 throw;
             }
             catch (Exception ex)
             {
-                lock (slot)
-                {
-                    slot.Running = null;
-                }
-
+                Abandon(key, slot);
                 mine.SetException(ex);
                 throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends a compile that produced nothing. A slot that holds no result is dropped so <see cref="Count"/> does not count it; a
+    /// caller that still waits on the slot compiles again and stores it back.
+    /// </summary>
+    private void Abandon(string key, Slot slot)
+    {
+        lock (slot)
+        {
+            slot.Running = null;
+            if (slot.Result is null)
+            {
+                _slots.TryRemove(new KeyValuePair<string, Slot>(key, slot));
             }
         }
     }

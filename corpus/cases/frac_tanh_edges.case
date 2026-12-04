@@ -1,0 +1,6 @@
+# frac and tanh of zeros, infinities, NaN and the largest and smallest normal floats: frac(+-inf) is NaN, tanh(+-inf) and tanh(FLT_MAX) are +-1.
+case frac_tanh_edges
+shader compute/frac_tanh_edges.hlsl
+dispatch CSMain 1 1 1
+storage 0 0 : 0x00000000u 0x80000000u 0x3F800000u 0xBF800000u 0x7F800000u 0xFF800000u 0x7FC00000u 0x7F7FFFFFu 0x00800000u 0x40490FDBu
+storage 0 1 out float=1e-5 size=80

@@ -39,7 +39,10 @@ options always give the same bytes. Code is in `src/OneShader/SpirV/`.
 - **Interface.** Every global variable the entry point references is listed on `OpEntryPoint`, as SPIR-V 1.4+
   requires, inputs first, then outputs, then the rest in module order. Integer and double fragment inputs (and the
   vertex outputs that feed them) are `Flat`. Pixel shaders get `OriginUpperLeft`, plus `DepthReplacing` when they
-  write depth.
+  write depth, and `DepthGreater` / `DepthLess` for `SV_DepthGreaterEqual` / `SV_DepthLessEqual` (WGSL cannot state either).
+  Integer typed buffers (`RWBuffer`) without `[[vk::image_format]]` take `R32ui` / `R32i` when an atomic uses them, as DXC picks the format from the element type.
+  `ByteAddressBuffer.Load<T>` / `Store<T>` read 64-bit integers and `double` (and vectors and structs of them) as two 32-bit words, low word first;
+  a 64-bit struct member is aligned to 8 bytes, as DXC lays it out.
 - **Stage variables.** Arrays and matrices (at least 2x2) become one variable per element or row, each with its own
   location, which occupies the same locations as DXC's single array-typed variable. Clip and cull distances are the
   exception: every `SV_ClipDistance`/`SV_CullDistance` variable of an entry point is a slice of one `ClipDistance` /

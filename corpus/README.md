@@ -45,6 +45,9 @@ with `dxc -spirv -fspv-target-env=vulkan1.2`, and give every resource an explici
 | `compute/wave_scan_compact.hlsl` | Group-wide exclusive scan and stream compaction from `WavePrefixSum`, `WavePrefixCountBits`, `WaveActiveSum`, `WaveActiveCountBits` and `WaveReadLaneFirst`; wave totals combine through group-shared memory, so the result is the same for any subgroup size | written for this repository | MIT OR Apache-2.0 |
 | `compute/float_extremes.hlsl` | Float constants at the ends of the f32 range (largest finite, smallest normal, negative zero, values that round) written back as bits | written for this repository | MIT OR Apache-2.0 |
 | `compute/dot4_packed.hlsl` | Packed 8-bit dot products `dot4add_i8packed` / `dot4add_u8packed` on edge values (-128 x -128, 127 x 127, byte order, accumulators at the wrap point) and random words | written for this repository | MIT OR Apache-2.0 |
+| `compute/frac_tanh_edges.hlsl` | `frac` and `tanh` of zeros, infinities, NaN, the largest finite float and the smallest normal, inputs as bit patterns | written for this repository | MIT OR Apache-2.0 |
+| `compute/load_offset.hlsl` | `Texture2D.Load` with a constant texel offset at mip levels 0 and 1 | written for this repository | MIT OR Apache-2.0 |
+| `types/byte_address_wide.hlsl` | 64-bit integers through `ByteAddressBuffer.Load<T>` / `RWByteAddressBuffer.Store<T>`: scalars, a pair and a struct mixing 32- and 64-bit members | written for this repository | MIT OR Apache-2.0 |
 | `compute/group_return_barrier.hlsl` | An early return on `SV_GroupID` against a constant-buffer limit, then a group barrier and group-shared exchange in the groups that stay (WGSL uniformity of the workgroup id) | written for this repository | MIT OR Apache-2.0 |
 | `compute/wave_reduce.hlsl` | Sixteen group reductions from `WaveActiveSum`/`Product`/`Min`/`Max`/`BitAnd`/`BitOr`/`BitXor` on uint, int, float and vector values | written for this repository | MIT OR Apache-2.0 |
 | `compute/wave_ballot.hlsl` | `WaveActiveBallot`, `AnyTrue`, `AllTrue`, `AllEqual`, `CountBits`, lane index and count, `WaveIsFirstLane`, `WaveReadLaneAt`: size-independent totals plus a per-lane record compared with DXC | written for this repository | MIT OR Apache-2.0 |
@@ -138,6 +141,9 @@ written for this repository and licensed `MIT OR Apache-2.0`.
 | `light_cull` | `compute/light_cull.hlsl` | dispatch, 512 clusters, 40 lights | buffers exact, CPU result |
 | `depth_bounds` | `compute/depth_bounds.hlsl` | dispatch, 64 tiles | buffer exact, CPU result |
 | `prefix_sum` | `compute/prefix_sum.hlsl` | dispatch | buffers exact, CPU result |
+| `frac_tanh_edges` | `compute/frac_tanh_edges.hlsl` | dispatch, one group of 10 | buffer vs DXC, float tolerance 1e-5, NaN equals NaN |
+| `load_offset` | `compute/load_offset.hlsl` | dispatch, 16 threads, 8x8 texture with 4 mips | buffer vs DXC, float tolerance 1e-5 |
+| `byte_address_wide` | `types/byte_address_wide.hlsl` | dispatch, 4 threads | buffer exact vs DXC (WGSL targets skip it: OSH5202) |
 | `wgsl_shared_rw` | `compute/shared_rw_entries.hlsl` | dispatch of the read-only entry | buffer exact, CPU result |
 | `types_matrix_shapes` | `types/matrix_shapes.hlsl` | dispatch, one thread; two constant buffers and two structured buffers filled with known floats | buffer exact vs DXC (Vulkan), which pins the byte layout of one-row and one-column matrices |
 | `types_half_math`, `types_int16`, `types_double_math`, `types_int64`, `types_int64_atomic`, `types_min_precision` | `types/*.hlsl` | dispatch; the first two define `ONESHADER_16BIT=1` (16-bit types on for DXC and for this compiler; the shader sees the define too) | buffers exact vs DXC; WGSL (half) and Metal (half, int16, int64_atomic) compare within the stated tolerances; `types_min_precision` is marked `relaxed` and compared on SPIR-V only |

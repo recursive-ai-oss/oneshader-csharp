@@ -1,0 +1,6 @@
+# Texture2D.Load with a constant texel offset at mip levels 0 and 1; exact texel values.
+case load_offset
+shader compute/load_offset.hlsl
+dispatch CSMain 1 1 1
+texture 0 0 8x8 rgba8 noise(11) mips=4
+storage 0 1 out float=1e-5 size=512

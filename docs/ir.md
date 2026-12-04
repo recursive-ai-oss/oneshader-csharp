@@ -159,7 +159,7 @@ module with warning OSH6001. Setting `Optimizer.VerifyEachPass` (tests do) verif
 - An append or consume buffer comes with a second global, `counter.var.<name>`, a `RWByteAddressBuffer` in the same set.
   `Append` is `AtomicRmw(Add, counter[0], 1)` followed by a store at the returned slot; `Consume` is an
   `AtomicRmw(Add, counter[0], 0xFFFFFFFF)` followed by a load at the returned value minus one.
-- Non-constant `static` initializers run in a function `init_globals` that each wrapper calls first.
+- Each non-constant `static` initializer runs in its own function `init_<name>`; a wrapper calls first the ones its entry point can reach.
 - `&&`, `||` and non-pure `?:` are control flow with a `Phi`; pure `?:` is `Select`.
 - Initializer lists follow HLSL's flat rules: a run of values fills an aggregate in order (a vector-valued expression
   supplies several scalars) and a braced sub-list starts a new element.

@@ -663,8 +663,20 @@ internal sealed partial class Lowerer
                 return _b.Unary(Opcode.BitNot, Coerce(Rv(u.Operand), info.OperandType!));
             default:
             {
-                var ptr = Address(u.Operand);
                 var t = u.Operand.Type!;
+                if (TexelPlace(u.Operand, out var uix, out var urt, out var usw))
+                {
+                    bool uinc = u.Operator is UnaryOperator.PreIncrement or UnaryOperator.PostIncrement;
+                    IrValue? before = null;
+                    var after = TexelModify(uix, urt, usw, true, o =>
+                    {
+                        before = o;
+                        return _b.Binary(uinc ? Opcode.Add : Opcode.Sub, o, Splat(Constant.Int(1), t));
+                    });
+                    return u.Operator is UnaryOperator.PreIncrement or UnaryOperator.PreDecrement ? after : before!;
+                }
+
+                var ptr = Address(u.Operand);
                 if (ptr is null && UnwrapParen(u.Operand) is MemberAccessExpression { Info.BitField: not null })
                 {
                     // A bit-field has no address: read it, step it and write it back (the write drops bits that overflow the width).
@@ -690,6 +702,88 @@ internal sealed partial class Lowerer
         }
     }
 
+    /// <summary>
+    /// Whether <paramref name="target"/> names a texture or typed-buffer element, or some components of one
+    /// (<c>T[i]</c>, <c>T[i].xy</c>); those are written through image stores, not through a pointer.
+    /// </summary>
+    private static bool TexelPlace(Expression target, out IndexExpression index, out ResourceType resource, out IReadOnlyList<int>? swizzle)
+    {
+        target = UnwrapParen(target);
+        swizzle = null;
+        if (target is MemberAccessExpression { SwizzleComponents: { } sw } m && UnwrapParen(m.Target) is IndexExpression inner
+            && m.Target.Type is VectorType or ScalarType)
+        {
+            target = inner;
+            swizzle = m.Target.Type is VectorType ? sw : null; // 'x' on a scalar element names the element
+        }
+
+        if (target is IndexExpression { Target.Type: ResourceType rt } ix && ix.Info?.Function is null
+            && (rt.IsTexture || rt.ResourceKind is ResourceTypeKind.RWBuffer))
+        {
+            index = ix;
+            resource = rt;
+            return true;
+        }
+
+        index = null!;
+        resource = null!;
+        swizzle = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Reads a texel (when the update needs the old value or only some components change), applies
+    /// <paramref name="compute"/> to the targeted part and stores the result. Returns the new part value.
+    /// </summary>
+    private IrValue TexelModify(IndexExpression tix, ResourceType rt, IReadOnlyList<int>? sw, bool needOld, Func<IrValue, IrValue> compute)
+    {
+        var tex = ResourcePointer(tix.Target)!;
+        int dims = tix.Index.Type is VectorType iv ? iv.Count : 1;
+        var coord = Coerce(Rv(tix.Index), dims == 1 ? ScalarType.UInt : HlslType.Vector(ScalarType.UInt, dims));
+        var elem = rt.Element!;
+        IrValue? cur = needOld || sw is not null ? _b.Emit(Opcode.TextureLoad, elem, tex, coord) : null;
+        if (sw is null)
+        {
+            var whole = compute(cur!);
+            _b.Emit(Opcode.TextureStore, HlslType.Void, tex, coord, whole);
+            return whole;
+        }
+
+        var scalar = elem.ScalarElement!;
+        HlslType partType = sw.Count == 1 ? scalar : HlslType.Vector(scalar, sw.Count);
+        IrValue oldPart;
+        if (sw.Count == 1)
+        {
+            oldPart = Extract(cur!, scalar, sw[0]);
+        }
+        else
+        {
+            var comps = new IrValue[sw.Count];
+            for (int i = 0; i < comps.Length; i++)
+            {
+                comps[i] = Extract(cur!, scalar, sw[i]);
+            }
+
+            oldPart = _b.Construct(partType, comps);
+        }
+
+        var part = compute(oldPart);
+        int n = ((VectorType)elem).Count;
+        var merged = new IrValue[n];
+        for (int i = 0; i < n; i++)
+        {
+            merged[i] = Extract(cur!, scalar, i);
+        }
+
+        for (int i = 0; i < sw.Count; i++)
+        {
+            merged[sw[i]] = sw.Count == 1 ? part : Extract(part, scalar, i);
+        }
+
+        _b.Emit(Opcode.TextureStore, HlslType.Void, tex, coord, _b.Construct(elem, merged));
+        return part;
+    }
+
     private IrValue RvAssign(AssignmentExpression a)
     {
         var tt = a.Target.Type!;
@@ -700,25 +794,20 @@ internal sealed partial class Lowerer
         }
 
         IrValue value;
-        // Texture writes: tex[coord] = value.
-        if (UnwrapParen(a.Target) is IndexExpression { Target.Type: ResourceType { IsTexture: true } rt } tix)
+        // Writes to a texture or typed-buffer element: tex[coord] = value, tex[coord].xy += value.
+        if (TexelPlace(a.Target, out var tix, out var trt, out var tsw))
         {
-            var tex = ResourcePointer(tix.Target)!;
-            int dims = tix.Index.Type is VectorType iv ? iv.Count : 1;
-            var coord = Coerce(Rv(tix.Index), dims == 1 ? ScalarType.UInt : HlslType.Vector(ScalarType.UInt, dims));
-            IrValue nv;
             if (a.Operator is { } cop)
             {
-                var cur = _b.Emit(Opcode.TextureLoad, rt.Element!, tex, coord);
-                nv = Coerce(BinaryOp(cop, Coerce(cur, a.Info!.OperandType!), Coerce(Rv(a.Value), a.Info.OperandType!), a.Info.OperandType!), tt);
-            }
-            else
-            {
-                nv = Coerce(Rv(a.Value), tt);
+                var operandType = a.Info!.OperandType!;
+                return TexelModify(tix, trt, tsw, true, old =>
+                {
+                    var rhs = Coerce(Rv(a.Value), operandType);
+                    return Coerce(BinaryOp(cop, Coerce(old, operandType), rhs, operandType), tt);
+                });
             }
 
-            _b.Emit(Opcode.TextureStore, HlslType.Void, tex, coord, nv);
-            return nv;
+            return TexelModify(tix, trt, tsw, false, _ => Coerce(Rv(a.Value), tt));
         }
 
         bool savedPrecise = _b.Precise;

@@ -111,7 +111,7 @@ binding arrays: one error per array, which suggests separate resources or a `Tex
 index), unbounded arrays (`Texture2D t[]`) and the SM 6.6 heaps `ResourceDescriptorHeap` / `SamplerDescriptorHeap` (WebGPU has no
 descriptor indexing: one error per unbounded array at its declaration and one per heap at its first use, each naming the line and what to do;
 only when WGSL is a selected target);
-`Buffer<T>`/`RWBuffer<T>`; append and consume buffers; atomics on textures; `double`, 64-bit integers and 16-bit integers (each reported at the line of its first use); integer and bool
+`Buffer<T>`/`RWBuffer<T>` (one error per declaration, also when the shader writes an element); append and consume buffers; atomics on textures; `double`, 64-bit integers and 16-bit integers (each reported at the line of its first use); integer and bool
 matrices; cooperative matrices and `bfloat16_t`; `PrimitiveID`, layer and viewport index; recursion; storage textures without a format or read-written in a format other than
 r32float/r32uint/r32sint; bool stage variables; texel offsets on cube textures; control flow that is not structured.
 
