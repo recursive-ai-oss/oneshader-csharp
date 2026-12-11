@@ -1,1 +1,4 @@
 compute/append_consume.hlsl	compute/append_consume.hlsl(32,5): error OSH5102: Metal has no way to ask a buffer for its length. Pass the element count in a constant buffer instead of using GetDimensions.
+types/byte_address_atomic64.hlsl	types/byte_address_atomic64.hlsl(11,5): error OSH5102: Metal 2.4 supports 64-bit atomics only as unsigned InterlockedMax / InterlockedMin on a buffer without using the returned value. Use that form, 32-bit atomics, or compile this shader for SPIR-V only.
+types/double_math.hlsl	types/double_math.hlsl(43,17): warning OSH0361: 'floor' has no double version: the argument is converted to float, so the result has float precision. Use +, -, *, /, min, max, abs, clamp or fma to keep double precision.
+types/int64.hlsl	types/int64.hlsl(74,28): error OSH5102: MSL has no 64-bit floating-point type. Use float, or compile this shader for SPIR-V only.

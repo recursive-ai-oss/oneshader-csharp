@@ -67,12 +67,13 @@ def group_of(unit):
     return {"2d": "2D renderer", "3d": "3D (PBR set)", "compute": "compute", "lang": "language features"}.get(top, top)
 
 
-def check_label(label, name):
-    """BenchmarkDotNet shortens long parameter values to 'head(...)tail [length]'; rows are matched to names by order, and this checks the match."""
-    m = re.match(r"^(.*)\(\.\.\.\)(.*) \[(\d+)\]$", label)
-    ok = label == name if not m else (name.startswith(m.group(1)) and name.endswith(m.group(2)) and len(name) == int(m.group(3)))
-    if not ok:
-        raise SystemExit(f"benchmark row '{label}' does not match parameter '{name}'")
+def row_name(bench):
+    """The full parameter value of a BenchmarkDotNet row (its 'Parameters' field shortens long values, and the rows do
+    not come back in parameter order)."""
+    m = re.search(r'\(Shader: "(.*)"\)$', bench["FullName"])
+    if not m:
+        raise SystemExit(f"benchmark row without a Shader parameter: {bench['FullName']}")
+    return m.group(1)
 
 
 def load_process(results):
@@ -196,11 +197,13 @@ def inproc_table(results):
             order = [l.rstrip("\n") for l in pf if l.strip()]
         if len(order) != len(j["Benchmarks"]):
             raise SystemExit(f"{path}: {len(j['Benchmarks'])} rows but {len(order)} parameters")
-        for b, name in zip(j["Benchmarks"], order):
-            check_label(re.match(r"Shader=(.*)", b["Parameters"]).group(1), name)
+        for b in j["Benchmarks"]:
+            name = row_name(b)
+            if name not in order:
+                raise SystemExit(f"{path}: row {name} is not in {plist}")
             data[key][name] = (b["Statistics"]["Mean"], b["Statistics"]["StandardDeviation"], b["Memory"]["BytesAllocatedPerOperation"])
         data[key + "_host"] = j["HostEnvironmentInfo"]
-    names = list(data["spirv"].keys())
+    names = sorted(data["spirv"].keys())
     refused = {}
     for t in ("Msl", "Wgsl"):
         p = os.path.join(d, f"unsupported-{t}.tsv")
@@ -309,6 +312,7 @@ def main():
     print(summary_table(srows))
     print("in-process totals (ms, all files):", {k: round(v / 1e6, 2) for k, v in tot.items()})
     print("refused:", {k: list(v) for k, v in refused.items()})
+    print("excluded (DXC cannot compile):", [(e["id"], e["reason"]) for e in p.get("excluded", [])])
     print("load:", load_line(p))
     print("host:", p["host"])
 

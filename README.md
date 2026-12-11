@@ -13,14 +13,14 @@ and binding code that match the compiled shader.
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](#license)
 
 How many times faster or slower OneShader compiles a shader than DXC (the
-released binary, SPIR-V output), one process per entry point over 68 corpus
-entry points, geometric mean, log scale, measured before the 1.0 release. A bar
-to the right is a win for OneShader, a bar to the left is a loss; run as an
-ordinary .NET process instead of a native binary, it is slower than DXC:
+released binary, SPIR-V output), one process per entry point over 110 corpus
+entry points, geometric mean, log scale. A bar to the right is a win for
+OneShader, a bar to the left is a loss; run as an ordinary .NET process instead
+of a native binary, it is slower than DXC:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/recursive-ai-oss/oneshader-csharp/main/docs/img/oneshader-hero-dark.svg">
-  <img alt="Bar chart: how many times faster or slower OneShader compiles than DXC, log scale. The NativeAOT build is about 2.4 times faster when warm and 2.7 times faster on the first run. Started as an ordinary .NET process, it is slower: about 5 to 6 times with ReadyToRun and 13 to 14 times with the JIT." src="https://raw.githubusercontent.com/recursive-ai-oss/oneshader-csharp/main/docs/img/oneshader-hero-light.svg">
+  <img alt="Bar chart: how many times faster or slower OneShader compiles than DXC, log scale. The NativeAOT build is about 2.3 times faster, warm and on the first run. Started as an ordinary .NET process, it is slower: about 6 times with ReadyToRun and 15 to 16 times with the JIT." src="https://raw.githubusercontent.com/recursive-ai-oss/oneshader-csharp/main/docs/img/oneshader-hero-light.svg">
 </picture>
 
 [Full results, with allocations per compile, output size, the losses and the method →](docs/performance.md)
@@ -50,13 +50,13 @@ ordinary .NET process instead of a native binary, it is slower than DXC:
   bad input yields diagnostics, never an exception or a stack overflow, and
   the front end is fuzzed ([fuzzing](fuzz/README.md)). It contains no
   `unsafe` code, uses no reflection, and is NativeAOT and trim clean.
-- **Fast, with the losses shown.** Measured before the 1.0 release: as a
-  NativeAOT binary it compiles the corpus about 2.4 times faster than DXC,
-  warm, and every one of the 68 entry points is faster. Run as an ordinary .NET process it is slower than DXC on
-  every one of them (about 6 times with ReadyToRun, 14 times with the JIT),
+- **Fast, with the losses shown.** As a NativeAOT binary it compiles the
+  corpus about 2.3 times faster than DXC, and every one of the 110 entry
+  points is faster. Run as an ordinary .NET process it is slower than DXC on
+  every one of them (about 6 times with ReadyToRun, 16 times with the JIT),
   because starting the runtime and the compiler's code dominates a compile that
-  takes 0.34 ms at the median once the process is running. Its SPIR-V is 5.7%
-  larger than DXC's by default because it keeps debug names, and 8.8% smaller
+  takes 0.38 ms at the median once the process is running. Its SPIR-V is 10.6%
+  larger than DXC's by default because it keeps debug names, and 3.2% smaller
   with them off. Memory use was not measured
   ([every result](docs/performance.md)).
 

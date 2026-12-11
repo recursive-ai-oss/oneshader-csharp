@@ -21,8 +21,21 @@ public sealed record Unit(string File, string Entry, string Stage, IReadOnlyList
     /// <summary>The ShaderStage for the compiler API.</summary>
     public ShaderStage ApiStage => Stage switch { "vs" => ShaderStage.Vertex, "ps" => ShaderStage.Pixel, _ => ShaderStage.Compute };
 
-    /// <summary>The DXC profile for the stage (Shader Model 6.0).</summary>
-    public string DxcProfile => Stage switch { "vs" => "vs_6_0", "ps" => "ps_6_0", _ => "cs_6_0" };
+    /// <summary>True when the case switches 16-bit types on (<c>ONESHADER_16BIT</c>, as the parity tests read it).</summary>
+    public bool SixteenBit => Manifest.SixteenBit(Defines);
+
+    /// <summary>
+    /// The DXC profile for the stage, as the parity tests choose it: Shader Model 6.6 for descriptor heaps, 6.4 for the packed
+    /// 8-bit dot products, 6.2 for 16-bit types, otherwise 6.0.
+    /// </summary>
+    public string DxcProfileFor(string sourcePath)
+    {
+        string text = System.IO.File.ReadAllText(sourcePath);
+        string model = text.Contains("ResourceDescriptorHeap", StringComparison.Ordinal) || text.Contains("SamplerDescriptorHeap", StringComparison.Ordinal) ? "6_6"
+            : text.Contains("dot4add_", StringComparison.Ordinal) ? "6_4"
+            : SixteenBit ? "6_2" : "6_0";
+        return Stage + "_" + model;
+    }
 }
 
 /// <summary>All entry points of one file (with one set of defines): what one in-process compile does.</summary>
@@ -38,6 +51,9 @@ public sealed record FileGroup(string Name, string File, IReadOnlyList<KeyValueP
 /// </summary>
 public static class Manifest
 {
+    /// <summary>True when <paramref name="defines"/> switches 16-bit types on.</summary>
+    public static bool SixteenBit(IEnumerable<KeyValuePair<string, string>> defines) => defines.Any(d => d.Key == "ONESHADER_16BIT" && d.Value != "0");
+
     /// <summary>Finds the repository's corpus directory (ONESHADER_CORPUS, or by walking up from the current or program directory).</summary>
     public static string FindCorpus()
     {
@@ -155,6 +171,7 @@ public static class Manifest
     {
         Targets = [target],
         Optimize = optimize,
+        Enable16BitTypes = SixteenBit(group.Defines),
         IncludeDirectories = [Path.GetDirectoryName(Path.Combine(corpusDir, group.File))!],
         Defines = group.Defines.Select(d => new KeyValuePair<string, string?>(d.Key, d.Value)).ToArray(),
         EntryPoints = group.Units.Select(u => new EntryPointRequest(u.Entry, u.ApiStage)).ToArray(),

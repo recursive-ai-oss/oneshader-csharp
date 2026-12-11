@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using OneShader;
 
-// oshc <file.hlsl> -E <entry> -T vs|ps|cs [-t spirv|msl|wgsl] [--no-opt] [--no-names] [-D NAME[=VALUE]] [-I dir] -o <out>
+// oshc <file.hlsl> -E <entry> -T vs|ps|cs [-t spirv|msl|wgsl] [--no-opt] [--no-names] [--enable-16bit-types] [-D NAME[=VALUE]] [-I dir] -o <out>
 //
 // Compiles one entry point of one file, like `dxc -T -E -Fo`, and writes the blob. Exit code 0 on success, 1 on a
 // compile error (diagnostics on stderr), 2 on a bad command line.
@@ -16,6 +16,7 @@ bool haveStage = false;
 var target = CompileTarget.SpirV;
 bool optimize = true;
 bool keepNames = true;
+bool sixteenBit = false;
 var defines = new List<KeyValuePair<string, string?>>();
 var includes = new List<string>();
 
@@ -46,6 +47,7 @@ for (int i = 0; i < args.Length; i++)
                 }
             case "--no-opt": optimize = false; break;
             case "--no-names": keepNames = false; break;
+            case "--enable-16bit-types": sixteenBit = true; break;
             default:
                 if (a.StartsWith('-'))
                 {
@@ -64,7 +66,7 @@ for (int i = 0; i < args.Length; i++)
 
 if (file is null || entry is null || output is null || !haveStage)
 {
-    Console.Error.WriteLine("usage: oshc <file.hlsl> -E <entry> -T vs|ps|cs [-t spirv|msl|wgsl] [--no-opt] [--no-names] [-D N[=V]] [-I dir] -o <out>");
+    Console.Error.WriteLine("usage: oshc <file.hlsl> -E <entry> -T vs|ps|cs [-t spirv|msl|wgsl] [--no-opt] [--no-names] [--enable-16bit-types] [-D N[=V]] [-I dir] -o <out>");
     return 2;
 }
 
@@ -76,6 +78,7 @@ var options = new CompileOptions
     EntryPoints = [new EntryPointRequest(entry, stage)],
     Optimize = optimize,
     KeepNames = keepNames,
+    Enable16BitTypes = sixteenBit,
 };
 var result = ShaderCompiler.CompileFile(file, options);
 var blob = result.Success ? result.Find(entry, target) : null;

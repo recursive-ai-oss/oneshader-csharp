@@ -104,6 +104,18 @@ public static class ProcessTiming
             }
         }
 
+        // A unit the reference cannot compile has nothing to compare against: it is listed as excluded and not timed further.
+        var excluded = new List<Dictionary<string, object?>>();
+        for (int i = units.Count - 1; i >= 0; i--)
+        {
+            if (rows[i].TryGetValue("dxc_error", out object? error))
+            {
+                excluded.Insert(0, new Dictionary<string, object?> { ["id"] = units[i].Id, ["reason"] = FirstLine((string)error!) });
+                rows.RemoveAt(i);
+                units = units.Where((_, j) => j != i).ToArray();
+            }
+        }
+
         // Warm: repeated runs, tools interleaved within each round so drift hits all of them alike.
         var warmSamples = new Dictionary<string, List<double>>[units.Count];
         for (int i = 0; i < units.Count; i++)
@@ -146,6 +158,7 @@ public static class ProcessTiming
             ["loadEnd"] = endLoad,
             ["loadDuring"] = load,
             ["units"] = rows,
+            ["excluded"] = excluded,
         };
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(outFile))!);
         File.WriteAllText(outFile, JsonSerializer.Serialize(doc, JsonOptions));
@@ -154,13 +167,32 @@ public static class ProcessTiming
         return rows.Any(r => r.Keys.Any(k => k.EndsWith("_error", StringComparison.Ordinal))) ? 1 : 0;
     }
 
+    private static string FirstLine(string text)
+    {
+        foreach (string line in text.Split('\n'))
+        {
+            int at = line.IndexOf("error:", StringComparison.Ordinal);
+            if (at >= 0)
+            {
+                return line[at..].Trim();
+            }
+        }
+
+        return text.Split('\n')[0].Trim();
+    }
+
     private static string[] DxcArgs(Unit u, string file, string output)
     {
         var a = new List<string>
         {
-            "-spirv", "-fspv-target-env=vulkan1.2", "-HV", "2021", "-T", u.DxcProfile, "-E", u.Entry,
+            "-spirv", "-fspv-target-env=vulkan1.2", "-HV", "2021", "-T", u.DxcProfileFor(file), "-E", u.Entry,
             "-I", System.IO.Path.GetDirectoryName(file)!, "-Fo", output,
         };
+        if (u.SixteenBit)
+        {
+            a.Add("-enable-16bit-types");
+        }
+
         foreach (var d in u.Defines)
         {
             a.Add("-D");
@@ -188,6 +220,11 @@ public static class ProcessTiming
         if (noNames)
         {
             a.Add("--no-names");
+        }
+
+        if (u.SixteenBit)
+        {
+            a.Add("--enable-16bit-types");
         }
 
         return a.ToArray();
