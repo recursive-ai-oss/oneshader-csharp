@@ -1,6 +1,6 @@
 # OneShader
 
-**A HLSL compiler for .NET, written in C# with no dependency beyond .NET itself.**
+**An HLSL compiler for .NET, written in C# with no dependency beyond .NET itself.**
 Modern HLSL (Shader Model 6 style) for vertex, pixel and compute shaders goes in;
 SPIR-V for Vulkan, Metal Shading Language and WGSL come out, each with
 reflection. An MSBuild task and a source generator compile your `*.hlsl` files
@@ -14,8 +14,9 @@ and binding code that match the compiled shader.
 
 How many times faster or slower OneShader compiles a shader than DXC (the
 released binary, SPIR-V output), one process per entry point over 68 corpus
-entry points, geometric mean, log scale, measured on version 0.3.0-dev (commit
-f0f3274) and not re-measured since 1.0. A bar to the right is a win for OneShader, a bar to the left is a loss:
+entry points, geometric mean, log scale, measured before the 1.0 release. A bar
+to the right is a win for OneShader, a bar to the left is a loss; run as an
+ordinary .NET process instead of a native binary, it is slower than DXC:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/recursive-ai-oss/oneshader-csharp/main/docs/img/oneshader-hero-dark.svg">
@@ -49,9 +50,9 @@ f0f3274) and not re-measured since 1.0. A bar to the right is a win for OneShade
   bad input yields diagnostics, never an exception or a stack overflow, and
   the front end is fuzzed ([fuzzing](fuzz/README.md)). It contains no
   `unsafe` code, uses no reflection, and is NativeAOT and trim clean.
-- **Fast, with the losses shown.** Measured on version 0.3.0-dev and not re-measured since 1.0: as a NativeAOT binary it compiles the
-  corpus about 2.4 times faster than DXC, warm, and every one of the 68 entry
-  points is faster. Run as an ordinary .NET process it is slower than DXC on
+- **Fast, with the losses shown.** Measured before the 1.0 release: as a
+  NativeAOT binary it compiles the corpus about 2.4 times faster than DXC,
+  warm, and every one of the 68 entry points is faster. Run as an ordinary .NET process it is slower than DXC on
   every one of them (about 6 times with ReadyToRun, 14 times with the JIT),
   because starting the runtime and the compiler's code dominates a compile that
   takes 0.34 ms at the median once the process is running. Its SPIR-V is 5.7%
@@ -131,26 +132,10 @@ if (!result.Success) { foreach (var d in result.Diagnostics) Console.WriteLine(d
 byte[] spirv = result.Find("PSMain", CompileTarget.SpirV)!.ToArray();
 ```
 
-## Status
-
-**Version 1.7.** Vertex, pixel and compute shaders compile to
-optimized SPIR-V, Metal Shading Language and WGSL with reflection; the build
-package embeds each selected target next to generated C# bindings (the
-`OneShaderTargets` switch) and compiles shader variants, and the runtime API
-supports hot reload with a layout-compatibility check. Wave intrinsics,
-16-bit and 64-bit types, specialization constants, source-level debug
-information, bindless resources, cooperative matrices with `bfloat16_t` (SPIR-V and Metal) and packed 8-bit dot products are supported. Not supported: geometry, tessellation, mesh and
-ray-tracing stages, bindless resources and cooperative matrices on WebGPU, and the SM 6.5 partitioned wave operations (`WaveMatch`, `WaveMultiPrefix*`), and some
-features on some targets (the backend pages list them). The public API and the
-generated code follow [Semantic Versioning](https://semver.org/); the
-[changelog](CHANGELOG.md) lists what each release changes.
-
-### Known issues
-
-- Signed `%` with a negative operand returns the unsigned remainder on NVIDIA drivers 595.99.02 and 620.73.04 (seen on an RTX 4070): `-5 % 3` gives 2, and `5 % -3` gives 5. This is a driver issue and affects SPIR-V from any compiler, DXC included. The SPIR-V OneShader emits is correct (`OpSRem`, as DXC emits), and other drivers (RADV, llvmpipe) return the truncating result.
-
 ## Where to go
 
+- **What it covers:** [supported features, what is not supported, and known
+  issues](docs/support.md).
 - **Using it:** the package guides ([build](src/OneShader.Build/README.md),
   [compiler](src/OneShader/README.md), [command line](src/OneShader.Tool/README.md)), the
   [generated bindings](docs/generated-bindings.md), and the
@@ -162,18 +147,7 @@ generated code follow [Semantic Versioning](https://semver.org/); the
   numbers behind the chart; reproduce with `bench/run.sh`),
   [fuzzing](fuzz/README.md), and the corpus in [`corpus/`](corpus/README.md).
 - **What changed:** [CHANGELOG.md](CHANGELOG.md).
-
-## Building
-
-```sh
-dotnet build
-dotnet test
-```
-
-Build output goes to the directory named by `ONESHADER_ARTIFACTS` (or
-`.artifacts` in the repository when it is unset). Tests that compare against
-reference compilers use released binaries fetched by `tools/fetch-oracles.sh`;
-versions are pinned in `tools/oracles.env`.
+- **Building from source:** [docs/building.md](docs/building.md).
 
 ## License
 

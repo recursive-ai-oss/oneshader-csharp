@@ -2,7 +2,7 @@
 
 **HLSL shaders compiled during `dotnet build`, with C# bindings generated from them.** Put
 `*.hlsl` files in a project and reference this package: each shader is compiled to SPIR-V by
-[OneShader](https://www.nuget.org/packages/RecursiveAI.OneShader), a HLSL compiler written in C#
+[OneShader](https://www.nuget.org/packages/RecursiveAI.OneShader), an HLSL compiler written in C#
 with no dependency beyond .NET itself. Shader errors are build errors on the HLSL line, and
 constant buffers, vertex inputs and resource bindings become C# types and constants laid out to
 match the compiled shader, so a CPU/GPU mismatch fails the build instead of the frame.

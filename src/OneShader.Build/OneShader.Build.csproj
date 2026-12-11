@@ -8,7 +8,7 @@
   -->
   <PropertyGroup>
     <PackageId>$(OneShaderBuildPackageId)</PackageId>
-    <Description>Compiles HLSL shaders during dotnet build: SPIR-V embedded in the assembly, shader errors as build errors on the HLSL line, and generated C# structs and binding constants laid out to match each shader.</Description>
+    <Description>Compiles HLSL shaders during dotnet build with OneShader, an HLSL compiler written in C# with no dependency beyond .NET itself: SPIR-V, Metal or WGSL embedded in the assembly, shader errors as build errors on the HLSL line, and generated C# structs and binding constants laid out to match each shader.</Description>
     <PackageTags>hlsl;shader;shaders;spirv;vulkan;msbuild;source-generator;gpu</PackageTags>
     <IsPackable>true</IsPackable>
     <IncludeBuildOutput>false</IncludeBuildOutput>

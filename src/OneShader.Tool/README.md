@@ -14,7 +14,7 @@ oneshader --version
 ```
 
 Needs the .NET 10 runtime or any later one (the tool rolls forward to newer major versions). For a single native binary with no runtime and the fastest start-up
-(about 2.4 times faster per process than DXC when measured on version 0.3.0-dev; not re-measured since 1.0), publish it with NativeAOT from this repository:
+(about 2.4 times faster per process than DXC, measured before the 1.0 release), publish it with NativeAOT from this repository:
 
 ```sh
 dotnet publish src/OneShader.Tool -c Release -r linux-x64 -o out    # out/oneshader

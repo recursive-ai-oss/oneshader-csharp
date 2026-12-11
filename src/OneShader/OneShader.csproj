@@ -3,7 +3,7 @@
   <PropertyGroup>
     <AssemblyName>OneShader</AssemblyName>
     <PackageId>$(OneShaderLibraryPackageId)</PackageId>
-    <Description>A HLSL compiler for .NET written in C# with no dependencies: vertex, pixel and compute shaders to SPIR-V for Vulkan, with reflection. Runtime compiler and the support types used by RecursiveAI.OneShader.Build.</Description>
+    <Description>An HLSL compiler for .NET, written in C# with no dependency beyond .NET itself: vertex, pixel and compute shaders to SPIR-V, Metal Shading Language and WGSL, with reflection. The runtime compiler and the support types used by RecursiveAI.OneShader.Build.</Description>
     <PackageTags>hlsl;shader;shaders;spirv;vulkan;compiler;gpu;reflection</PackageTags>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
     <IsPackable>true</IsPackable>
