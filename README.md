@@ -1,5 +1,7 @@
 # OneShader
 
+[Website](https://recursiveai.org/oneshader/) · [Docs](https://recursiveai.org/oneshader/docs/) · [Cookbook](https://recursiveai.org/oneshader/cookbook/)
+
 **An HLSL compiler for .NET, written in C# with no dependency beyond .NET itself.**
 Modern HLSL (Shader Model 6 style) for vertex, pixel and compute shaders goes in;
 SPIR-V for Vulkan, Metal Shading Language and WGSL come out, each with
