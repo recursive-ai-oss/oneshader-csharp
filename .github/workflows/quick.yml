@@ -1,0 +1,59 @@
+name: quick
+
+# One Linux check for other branches; ci.yml runs the full checks.
+on:
+  push:
+    branches-ignore: [main, 'ci-check/**', 'release/**']
+    paths-ignore: ['**/README.md', 'docs/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+      DOTNET_NOLOGO: 1
+      MSBUILDDISABLENODEREUSE: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Artifacts and tools directories
+        run: |
+          echo "ONESHADER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
+          echo "ONESHADER_TOOLS=$RUNNER_TEMP/oracles" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+
+      # Reference tools are released binaries used only as test oracles: DXC, spirv-val and the
+      # validation layer where they are released for the platform, naga built with cargo from
+      # the pinned crate. A tool without a binary for this platform makes its tests skip.
+      - name: Cache reference tools
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/oracles
+          key: oracles-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/oracles.env', 'tools/fetch-oracles.sh') }}
+
+      - name: Fetch reference tools
+        run: |
+          tools/fetch-oracles.sh "$ONESHADER_TOOLS"
+          ls "$ONESHADER_TOOLS/bin" || true
+
+      - name: Build
+        run: dotnet build OneShader.slnx -c Release
+
+      # Oracle-based tests skip with a message when a tool is missing; the summary line counts them.
+      - name: Test
+        timeout-minutes: 30
+        run: dotnet test --solution OneShader.slnx -c Release --no-build

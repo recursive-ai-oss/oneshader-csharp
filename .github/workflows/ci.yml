@@ -1,70 +1,37 @@
 name: ci
 
-# Quick check on Linux x64, plus the whole platform check on Linux arm64 (no self-hosted arm64 machine exists). The other platforms
-# (Windows and macOS) run on self-hosted test machines and report as commit statuses (`matrix/*`).
-# The linux-arm64 jobs run on main, pull requests and manual runs; ci-check/** pushes skip them.
 on:
   push:
-    branches: [main, 'ci-check/**']
+    branches: [main, 'ci-check/**', 'release/**']
+    paths-ignore: ['**/README.md', 'docs/**']
   pull_request:
+    branches: [main, 'release/**']
+    paths-ignore: ['**/README.md', 'docs/**']
+  schedule:
+    - cron: '27 7 * * 3'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# On main every commit gets its own run: a release needs a finished run on exactly the tagged commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  quick:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      DOTNET_NOLOGO: 1
-      MSBUILDDISABLENODEREUSE: 1
-    steps:
-      - uses: actions/checkout@v4
-      # Build output and the reference tools live outside the checkout, as they do locally.
-      - name: Artifacts and tools directories
-        run: |
-          echo "ONESHADER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
-          echo "ONESHADER_TOOLS=$RUNNER_TEMP/oracles" >> "$GITHUB_ENV"
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-
-      # Reference tools are released binaries used only as test oracles: DXC, spirv-val and the
-      # validation layer where they are released for the platform, naga built with cargo from
-      # the pinned crate. A tool without a binary for this platform makes its tests skip.
-      - name: Cache reference tools
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/oracles
-          key: oracles-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/oracles.env', 'tools/fetch-oracles.sh') }}
-
-      - name: Fetch reference tools
-        run: |
-          tools/fetch-oracles.sh "$ONESHADER_TOOLS"
-          ls "$ONESHADER_TOOLS/bin" || true
-
-      - name: Build
-        run: dotnet build OneShader.slnx -c Release
-
-      # Oracle-based tests skip with a message when a tool is missing; the summary line counts them.
-      - name: Test
-        timeout-minutes: 30
-        run: dotnet test --solution OneShader.slnx -c Release --no-build
-
-  build-linux-arm64:
-    # No self-hosted arm64 machine exists, so this platform stays on GitHub Actions.
+  build:
     name: ${{ matrix.rid }}
     runs-on: ${{ matrix.os }}
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
           - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: macos-latest, rid: osx-arm64 }
     defaults:
       run:
         shell: bash
@@ -73,13 +40,14 @@ jobs:
       DOTNET_NOLOGO: 1
       MSBUILDDISABLENODEREUSE: 1
     steps:
-      - uses: actions/checkout@v4
-      # Build output and the reference tools live outside the checkout, as they do locally.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Artifacts and tools directories
         run: |
           echo "ONESHADER_ARTIFACTS=$RUNNER_TEMP/artifacts" >> "$GITHUB_ENV"
           echo "ONESHADER_TOOLS=$RUNNER_TEMP/oracles" >> "$GITHUB_ENV"
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
 
