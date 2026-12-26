@@ -10,6 +10,8 @@
     <!-- Symbols ship as a separate .snupkg. -->
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- The GLSL API is marked experimental for callers; the library itself implements it. -->
+    <NoWarn>$(NoWarn);OSHGLSL001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />

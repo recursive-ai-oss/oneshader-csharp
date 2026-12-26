@@ -80,6 +80,10 @@ internal sealed partial class SpirvEmitter
             case Intrinsic.Round: ExtDirect(i, Glsl.RoundEven, Arg(i, 0)); break; // HLSL rounds half to even.
             case Intrinsic.Rsqrt: ExtDirect(i, Glsl.InverseSqrt, Arg(i, 0)); break;
             case Intrinsic.Sin: ExtDirect(i, Glsl.Sin, Arg(i, 0)); break;
+            case Intrinsic.Asinh: ExtDirect(i, Glsl.Asinh, Arg(i, 0)); break;
+            case Intrinsic.Acosh: ExtDirect(i, Glsl.Acosh, Arg(i, 0)); break;
+            case Intrinsic.Atanh: ExtDirect(i, Glsl.Atanh, Arg(i, 0)); break;
+            case Intrinsic.MatrixInverse: ExtDirect(i, Glsl.MatrixInverse, Arg(i, 0)); break;
             case Intrinsic.Sinh: ExtDirect(i, Glsl.Sinh, Arg(i, 0)); break;
             case Intrinsic.SmoothStep: ExtDirect(i, Glsl.SmoothStep, Fit(i, 0), Fit(i, 1), Fit(i, 2)); break;
             case Intrinsic.Sqrt: ExtDirect(i, Glsl.Sqrt, Arg(i, 0)); break;

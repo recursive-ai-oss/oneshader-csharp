@@ -5,6 +5,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+- Added (experimental, diagnostic OSHGLSL001): `OneShader.Glsl`, a compiler and linker for the GLSL ES 1.00 and 3.00 shaders of WebGL pages, to SPIR-V with reflection. See [docs/glsl.md](docs/glsl.md).
+
 ## [1.7.3]
 
 - Fixed: `ByteAddressBuffer.Load<T>` and `RWByteAddressBuffer.Store<T>` place the members of a struct where a `StructuredBuffer<T>` element has them, as DXC does (a nested `struct { float a; uint2 b; }` takes 16 bytes, not the 12 `sizeof` reports), and now accept matrices, arrays and structs holding them, and `bool` (a 32-bit word: nonzero reads as true, true stores 1). A matrix moves as its columns one after another with no padding, whatever its declared packing. Before, matrices and arrays were refused (OSH0350) and nested structs landed at the wrong offsets. The same bytes on SPIR-V, MSL and WGSL. An access that unrolls to more than 4096 bytes is refused with a hint to read it in pieces.

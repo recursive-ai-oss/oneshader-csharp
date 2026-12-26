@@ -738,6 +738,9 @@ internal sealed partial class SpirvEmitter
                 case BuiltIn.PointSize:
                     builtIn = Bi.PointSize;
                     break;
+                case BuiltIn.PointCoord:
+                    builtIn = Bi.PointCoord;
+                    break;
                 case BuiltIn.FragCoord:
                     builtIn = Bi.FragCoord;
                     break;

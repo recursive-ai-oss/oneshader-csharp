@@ -359,7 +359,11 @@ public enum Intrinsic
     CoopMatrixStore, /// <summary>Product-sum of cooperative matrices: A, B, C; the result has C's type.</summary>
     CoopMatrixMulAdd, /// <summary>Number of elements of a cooperative matrix this invocation holds (uint); the operand only supplies the type.</summary>
     CoopMatrixLength, /// <summary>A cooperative matrix with every element zero; the result type says which.</summary>
-    CoopMatrixZero,
+    CoopMatrixZero, /// <summary>Inverse of a square float matrix (GLSL <c>inverse</c>; SPIR-V only).</summary>
+    MatrixInverse, /// <summary>asinh.</summary>
+    Asinh, /// <summary>acosh.</summary>
+    Acosh, /// <summary>atanh.</summary>
+    Atanh,
 }
 
 /// <summary>The role of a block in structured control flow.</summary>

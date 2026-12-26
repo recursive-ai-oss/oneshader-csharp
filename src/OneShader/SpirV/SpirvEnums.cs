@@ -48,7 +48,7 @@ internal static class Op
 internal static class Glsl
 {
     public const uint RoundEven = 2, Trunc = 3, FAbs = 4, SAbs = 5, FSign = 6, SSign = 7, Floor = 8, Ceil = 9, Fract = 10,
-        Radians = 11, Degrees = 12, Sin = 13, Cos = 14, Tan = 15, Asin = 16, Acos = 17, Atan = 18, Sinh = 19, Cosh = 20,
+        Radians = 11, Degrees = 12, Sin = 13, Cos = 14, Tan = 15, Asin = 16, Acos = 17, Atan = 18, Sinh = 19, Cosh = 20, Asinh = 22, Acosh = 23, Atanh = 24, MatrixInverse = 34,
         Tanh = 21, Atan2 = 25, Pow = 26, Exp = 27, Log = 28, Exp2 = 29, Log2 = 30, Sqrt = 31, InverseSqrt = 32,
         Determinant = 33, ModfStruct = 36, FMin = 37, UMin = 38, SMin = 39, FMax = 40, UMax = 41, SMax = 42,
         FClamp = 43, UClamp = 44, SClamp = 45, FMix = 46, Step = 48, SmoothStep = 49, Fma = 50, FrexpStruct = 52,
@@ -80,7 +80,7 @@ internal static class Dec
 internal static class Bi
 {
     public const uint Position = 0, PointSize = 1, ClipDistance = 3, CullDistance = 4, PrimitiveId = 7, Layer = 9, ViewportIndex = 10,
-        FragCoord = 15, FrontFacing = 17, SampleId = 18, SampleMask = 20, FragDepth = 22, WorkgroupId = 26,
+        PointCoord = 16, FragCoord = 15, FrontFacing = 17, SampleId = 18, SampleMask = 20, FragDepth = 22, WorkgroupId = 26,
         LocalInvocationId = 27, GlobalInvocationId = 28, LocalInvocationIndex = 29, SubgroupSize = 36, SubgroupLocalInvocationId = 41,
         VertexIndex = 42, InstanceIndex = 43;
 }

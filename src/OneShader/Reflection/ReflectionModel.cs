@@ -88,6 +88,9 @@ public enum BuiltIn
 
     /// <summary>The vertex output written with <c>[[vk::builtin("PointSize")]]</c>. WGSL has no point size, so that target leaves it out.</summary>
     PointSize,
+
+    /// <summary>Where inside a point the fragment is (GLSL <c>gl_PointCoord</c>), with Vulkan's orientation. No HLSL system value maps to it.</summary>
+    PointCoord,
 }
 
 /// <summary>
