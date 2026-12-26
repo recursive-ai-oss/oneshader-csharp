@@ -420,4 +420,133 @@ public class GlslDrawTests
         var pixels = Draw(program, null, [new Texture(1, 1, "solid(1,0,0,1)"), new Texture(1, 1, "solid(0,0.2,0,1)"), new Texture(1, 1, "solid(0,0,1,1)")]);
         AssertEveryPixel(pixels, 255, 51, 255, 255);
     }
+
+    [Fact]
+    public void AsManyFloatsAsFitArriveEachWithItsValue()
+    {
+        // 30 rows of four: separate floats, then pairs and a matrix, all of them in shared locations.
+        var floats = Enumerable.Range(0, 120).ToList();
+        string Declare(IEnumerable<int> names) => string.Concat(names.Select(i => $"varying float f{i};\n"));
+        string vertex = "attribute vec2 position;\n" + Declare(floats)
+            + "void main() {\n" + string.Concat(floats.Select(i => $"f{i} = {i}.0;\n")) + "gl_Position = vec4(position, 0.0, 1.0); }";
+        string fragment = "precision highp float;\n" + Declare(floats) + Check
+            + "\nvoid main() {\n" + string.Concat(floats.Select(i => $"check(near(f{i}, {i}.0), {i + 1});\n"))
+            + "gl_FragColor = failed == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(failed) / 255.0, 0.0, 0.0, 1.0);\n}\n";
+        AssertEveryPixel(Draw(Build(vertex, fragment)), 0, 255, 0, 255);
+    }
+
+    [Fact]
+    public void PackedVaryingsOfWebGl1KeepTheirValuesAndInterpolation()
+    {
+        const string Varyings = """
+            varying vec2 uv;
+            varying float ramp;
+            varying vec2 pairs[3];
+            varying vec3 triple;
+            varying mat3 basis;
+            varying mat2 turn;
+            varying float steps[4];
+            varying float unread;
+
+            """;
+        string vertex = "attribute vec2 position;\n" + Varyings + """
+            void main()
+            {
+                uv = position * 0.5 + 0.5;
+                ramp = position.x * 0.5 + 0.5;
+                for (int i = 0; i < 3; i++) { pairs[i] = vec2(float(i), position.y * 0.5 + 0.5 + float(i)); }
+                triple = vec3(5.0, 6.0, 7.0);
+                basis = mat3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0);
+                turn = mat2(10.0, 11.0, 12.0, 13.0);
+                for (int i = 0; i < 4; i++) { steps[i] = 20.0 + float(i); }
+                unread = 99.0;
+                gl_Position = vec4(position, 0.0, 1.0);
+            }
+            """;
+        string fragment = "precision highp float;\nuniform int one;\n" + Varyings + Check + """
+
+            void main()
+            {
+                vec2 at = gl_FragCoord.xy / 8.0;
+                check(near(uv.x, at.x) && near(uv.y, at.y), 1);
+                check(near(ramp, at.x), 2);
+                for (int i = 0; i < 3; i++) { check(near(pairs[i].x, float(i)) && near(pairs[i].y, at.y + float(i)), 3 + i); }
+                check(triple == vec3(5.0, 6.0, 7.0) || (near(triple.x, 5.0) && near(triple.y, 6.0) && near(triple.z, 7.0)), 6);
+                for (int i = 0; i < 3; i++) { for (int j = 0; j < 3; j++) { check(near(basis[i][j], float(i * 3 + j + 1)), 7 + i); } }
+                check(near(turn[0].x, 10.0) && near(turn[0].y, 11.0) && near(turn[1].x, 12.0) && near(turn[1].y, 13.0), 10);
+                for (int i = 0; i < 4; i++) { check(near(steps[i], 20.0 + float(i)), 11 + i); }
+                gl_FragColor = failed == 0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(float(failed) / 255.0, 0.0, 0.0, 1.0);
+            }
+            """;
+        AssertEveryPixel(Draw(Build(vertex, fragment), new() { ["one"] = I(1) }), 0, 255, 0, 255);
+    }
+
+    [Fact]
+    public void FlatCentroidIntegerAndStructVaryingsArrive()
+    {
+        const string Data = "struct Data { float a; vec2 b; mat2x3 c; int d; };\n";
+        string Interface(string direction) =>
+            $"flat {direction} int whole;\nflat {direction} uvec2 bits;\nflat {direction} float exact;\n{direction} float loose;\n"
+            + $"centroid {direction} float middle;\nflat {direction} ivec3 signs;\nflat {direction} uint last;\n"
+            + $"{direction} mat3x2 wide;\n{direction} mat4x3 tall[2];\n{direction} vec2 few[2];\n{direction} Data data;\n";
+        string vertex = "#version 300 es\nin vec2 position;\nout vec2 uv;\n" + Data.Replace("int d", "float d", StringComparison.Ordinal) + Interface("out") + """
+            void main()
+            {
+                uv = position * 0.5 + 0.5;
+                whole = -7;
+                bits = uvec2(0xFFFFFFFFu, 0x7FC00001u);
+                exact = 1.25;
+                loose = uv.x;
+                middle = 3.5;
+                signs = ivec3(-1, 2, -2147483647);
+                last = 4000000000u;
+                wide = mat3x2(1.0, 2.0, 3.0, 4.0, 5.0, 6.0);
+                for (int i = 0; i < 2; i++) {
+                    for (int c = 0; c < 4; c++) { tall[i][c] = vec3(float(i), float(c), uv.y); }
+                    few[i] = vec2(float(i) + 0.5, uv.x);
+                }
+                data = Data(8.0, vec2(9.0, 10.0), mat2x3(11.0, 12.0, 13.0, 14.0, 15.0, 16.0), 17.0);
+                gl_Position = vec4(position, 0.0, 1.0);
+            }
+            """;
+        string fragment = Fragment300(Data.Replace("int d", "float d", StringComparison.Ordinal) + Interface("in") + "uniform int one;", """
+            vec2 at = gl_FragCoord.xy / 8.0;
+            check(whole == -7, 1);
+            check(bits == uvec2(0xFFFFFFFFu, 0x7FC00001u), 2);
+            check(exact == 1.25 && near(loose, at.x) && near(middle, 3.5), 3);
+            check(signs == ivec3(-1, 2, -2147483647) && last == 4000000000u, 4);
+            check(near(wide[0].x, 1.0) && near(wide[1].y, 4.0) && near(wide[one + one][one], 6.0), 5);
+            for (int i = 0; i < 2; i++) {
+                for (int c = 0; c < 4; c++) { check(near(tall[i][c].x, float(i)) && near(tall[i][c].y, float(c)) && near(tall[i][c].z, at.y), 6 + i); }
+                check(near(few[i].x, float(i) + 0.5) && near(few[i].y, at.x), 8 + i);
+            }
+            check(near(data.a, 8.0) && near(data.b.y, 10.0) && near(data.c[1].z, 16.0) && near(data.c[0].x, 11.0) && near(data.d, 17.0), 10);
+            """);
+        AssertEveryPixel(Draw(Build(vertex, fragment), new() { ["one"] = I(1) }), 0, 255, 0, 255);
+    }
+
+    [Fact]
+    public void LoopsThatCanDiscardWhileGoingRoundStillCount()
+    {
+        AssertPasses(Fragment300(
+            """
+            uniform int limit;
+            int calls = 0;
+            bool more() { calls++; if (limit < 0) discard; return calls < limit; }
+            void next(inout int i) { if (limit < 0) discard; i++; }
+            """,
+            """
+            int rounds = 0;
+            do { rounds++; if (rounds == 2) continue; } while (more());
+            check(rounds == 4 && calls == 4, 1);
+            int sum = 0;
+            for (int i = 0; i < limit; next(i)) { if (i == 1) continue; sum += i; }
+            check(sum == 5, 2);
+            for (int k = 0; k < 2; k++) { calls = 0; int once = 0; do { once++; } while (more()); check(once == 4, 3); }
+            int zero = 0;
+            do { zero++; } while (false);
+            check(zero == 1, 4);
+            """), new() { ["limit"] = I(4) });
+    }
 }
+

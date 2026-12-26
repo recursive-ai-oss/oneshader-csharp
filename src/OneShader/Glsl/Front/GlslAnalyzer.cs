@@ -40,6 +40,9 @@ internal sealed partial class GlslAnalyzer
     private int _declaredSymbols;
     private bool _usesDiscard;
 
+    /// <summary>Calls of the shader's own functions seen so far.</summary>
+    private int _userCalls;
+
     private enum GlslTypeKey
     {
         Float,

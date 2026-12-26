@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using OneShader.IR;
 using OneShader.Reflection;
 using OneShader.Types;
@@ -26,13 +27,22 @@ internal sealed class GlslLinkPlan
 
     public Dictionary<string, int> Attributes { get; } = new(StringComparer.Ordinal);
 
-    /// <summary>The first location of each varying the fragment shader reads.</summary>
-    public Dictionary<string, int> Varyings { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// For each varying that passes between the stages, where each scalar or vector of it starts: four times the location,
+    /// plus the component.
+    /// </summary>
+    public Dictionary<string, int[]> Varyings { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The locations the varyings are packed into, the same for both stages.</summary>
+    public List<GlslVaryingLocation> VaryingLocations { get; } = [];
 
     public Dictionary<string, int> Outputs { get; } = new(StringComparer.Ordinal);
 
     public int DrawBuffers { get; set; } = 1;
 }
+
+/// <summary>One interpolated vector between the stages, shared by the varyings packed into it.</summary>
+internal readonly record struct GlslVaryingLocation(int Location, int Components, bool Flat, bool Centroid);
 
 /// <summary>Turns one checked shader into an IR module with the entry point <c>main</c>.</summary>
 internal sealed partial class GlslLowerer
@@ -195,7 +205,7 @@ internal sealed partial class GlslLowerer
         return global;
     }
 
-    /// <summary>The scalars and vectors a varying is made of, each with the indices that reach it; one location each.</summary>
+    /// <summary>The scalars and vectors a stage variable is made of, each with the indices that reach it.</summary>
     private void Leaves(GlslType type, List<IrValue> path, List<(IrValue[] Path, HlslType Type)> leaves)
     {
         switch (type.Kind)
@@ -225,9 +235,9 @@ internal sealed partial class GlslLowerer
 
                 break;
             default:
-                if (leaves.Count >= 64)
+                if (leaves.Count >= GlslTypeMap.MaxElements)
                 {
-                    throw new GlslUnsupportedException("A varying or attribute takes too many locations.");
+                    throw new GlslUnsupportedException("A stage variable has too many parts.");
                 }
 
                 leaves.Add(([.. path], _types.Of(type)));
@@ -241,6 +251,7 @@ internal sealed partial class GlslLowerer
     private List<Action> DeclareInterface(EntryPoint entry)
     {
         var epilogue = new List<Action>();
+        PackedVaryings(entry, epilogue);
         foreach (var global in _unit.Globals)
         {
             var variable = global.Variable;
@@ -248,9 +259,6 @@ internal sealed partial class GlslLowerer
             {
                 case GlslStorage.Attribute when _plan.Attributes.TryGetValue(variable.Name, out int location):
                     Stage(entry, variable, location, true, epilogue);
-                    break;
-                case GlslStorage.Varying when _plan.Varyings.TryGetValue(variable.Name, out int location):
-                    Stage(entry, variable, location, _unit.Stage == ShaderStage.Pixel, epilogue);
                     break;
                 case GlslStorage.FragmentOutput when _plan.Outputs.TryGetValue(variable.Name, out int location):
                     Stage(entry, variable, location, false, epilogue);
@@ -294,7 +302,7 @@ internal sealed partial class GlslLowerer
                     break;
                 }
 
-                case GlslBuiltInVariable.FragColor:
+                case GlslBuiltInVariable.FragColor when variable.IsUsed:
                 {
                     var color = PrivateOf(variable);
                     var outputs = new GlobalVariable[_plan.DrawBuffers];
@@ -315,7 +323,7 @@ internal sealed partial class GlslLowerer
                     break;
                 }
 
-                case GlslBuiltInVariable.FragData:
+                case GlslBuiltInVariable.FragData when variable.IsUsed:
                 {
                     var data = PrivateOf(variable);
                     int length = variable.Type.Length;
@@ -419,8 +427,6 @@ internal sealed partial class GlslLowerer
             var (path, type) = leaves[i];
             var global = Interface(entry, variable.Name, input, type);
             global.Location = location + i;
-            global.Interpolation = variable.Interpolation == GlslInterpolation.Flat ? Interpolation.Flat
-                : variable.IsCentroid ? Interpolation.Centroid : Interpolation.Default;
             if (input)
             {
                 _b.Store(Element(storage, path, type), _b.Load(global));
@@ -430,5 +436,97 @@ internal sealed partial class GlslLowerer
                 epilogue.Add(() => _b.Store(global, _b.Load(Element(storage, path, type))));
             }
         }
+    }
+
+    // ---- varyings -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The varyings travel packed, one vector for each location. Smooth values are floats; flat ones travel as their bits in
+    /// unsigned integers, so that floats and integers can share a location.
+    /// </summary>
+    private void PackedVaryings(EntryPoint entry, List<Action> epilogue)
+    {
+        bool input = _unit.Stage == ShaderStage.Pixel;
+        var leaves = new Dictionary<int, List<(IrValue Pointer, HlslType Type, int Component)>>();
+        foreach (var global in _unit.Globals)
+        {
+            var variable = global.Variable;
+            if (variable.Storage != GlslStorage.Varying || !_plan.Varyings.TryGetValue(variable.Name, out var slots))
+            {
+                continue;
+            }
+
+            var storage = PrivateOf(variable);
+            var parts = new List<(IrValue[] Path, HlslType Type)>();
+            Leaves(variable.Type, [], parts);
+            for (int i = 0; i < parts.Count; i++)
+            {
+                var (path, type) = parts[i];
+                if (!leaves.TryGetValue(slots[i] / 4, out var held))
+                {
+                    leaves.Add(slots[i] / 4, held = []);
+                }
+
+                held.Add((Element(storage, path, type), type, slots[i] % 4));
+            }
+        }
+
+        foreach (var location in _plan.VaryingLocations)
+        {
+            var scalar = location.Flat ? ScalarType.UInt : ScalarType.Float;
+            HlslType type = location.Components == 1 ? scalar : HlslType.Vector(scalar, location.Components);
+            var shared = Interface(entry, "varying" + location.Location.ToString(CultureInfo.InvariantCulture), input, type);
+            shared.Location = location.Location;
+            shared.Interpolation = location.Flat ? Interpolation.Flat : location.Centroid ? Interpolation.Centroid : Interpolation.Default;
+
+            var held = leaves.GetValueOrDefault(location.Location) ?? [];
+            if (input)
+            {
+                Unpack(shared, location, held);
+            }
+            else
+            {
+                epilogue.Add(() => Pack(shared, type, location, held));
+            }
+        }
+    }
+
+    private void Unpack(GlobalVariable shared, GlslVaryingLocation location, List<(IrValue Pointer, HlslType Type, int Component)> leaves)
+    {
+        var whole = _b.Load(shared);
+        var scalar = location.Flat ? ScalarType.UInt : ScalarType.Float;
+        foreach (var (pointer, type, component) in leaves)
+        {
+            var element = type.ScalarElement!;
+            var values = new IrValue[type is VectorType vector ? vector.Count : 1];
+            for (int i = 0; i < values.Length; i++)
+            {
+                IrValue value = location.Components == 1 ? whole : _b.Extract(whole, scalar, component + i);
+                values[i] = element == scalar ? value : _b.Bitcast(value, element);
+            }
+
+            _b.Store(pointer, values.Length == 1 ? values[0] : _b.Construct(type, values));
+        }
+    }
+
+    private void Pack(GlobalVariable shared, HlslType type, GlslVaryingLocation location,
+        List<(IrValue Pointer, HlslType Type, int Component)> leaves)
+    {
+        var scalar = location.Flat ? ScalarType.UInt : ScalarType.Float;
+        var values = new IrValue[location.Components];
+        Array.Fill(values, location.Flat ? Constant.UInt(0) : Constant.Float(0));
+        foreach (var (pointer, leaf, component) in leaves)
+        {
+            var element = leaf.ScalarElement!;
+            var loaded = _b.Load(pointer);
+            int size = leaf is VectorType vector ? vector.Count : 1;
+            for (int i = 0; i < size; i++)
+            {
+                IrValue value = size == 1 ? loaded : _b.Extract(loaded, element, i);
+                values[component + i] = element == scalar ? value : _b.Bitcast(value, scalar);
+            }
+        }
+
+        _b.Store(shared, values.Length == 1 ? values[0] : _b.Construct(type, values));
     }
 }

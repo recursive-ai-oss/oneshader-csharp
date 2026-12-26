@@ -986,6 +986,7 @@ internal sealed partial class GlslAnalyzer
                 }
             }
 
+            _userCalls++;
             if (_function is not null && !_function.Callees.Contains(function))
             {
                 _function.Callees.Add(function);

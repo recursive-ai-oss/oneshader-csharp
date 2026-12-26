@@ -6,6 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 - Added (experimental, diagnostic OSHGLSL001): `OneShader.Glsl`, a compiler and linker for the GLSL ES 1.00 and 3.00 shaders of WebGL pages, to SPIR-V with reflection. See [docs/glsl.md](docs/glsl.md).
+- Fixed (SPIR-V): an optimized `do { } while (false)` loop lost its back edge, which made the module invalid.
 
 ## [1.7.3]
 

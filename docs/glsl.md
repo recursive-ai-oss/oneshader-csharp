@@ -21,6 +21,10 @@ Shader text is untrusted: bad input gives an info log, never an exception.
 - **Bindings.** Everything is in descriptor set 0: binding 0 is the block of all uniforms outside uniform blocks, then one
   binding per uniform block, then a texture and a sampler binding per sampler element. All blocks are std140. The host
   writes the values listed in `Internals` (`gl_DepthRange`) into the default block.
+- **Varyings.** A program links when the varyings its fragment shader reads fit by the packing rules of GLSL ES
+  (1.00 Appendix A, 3.00 section 11) into `MaxVaryingVectors` rows; `gl_FragCoord`, `gl_FrontFacing` and `gl_PointCoord`
+  count when read. In the SPIR-V each row is one location, so the locations stay below that limit. A row that holds a
+  `centroid` value is sampled at the centroid.
 - **Points.** `gl_PointSize` is always written, 1 when the shader says nothing.
 
 ## Safety
@@ -32,7 +36,6 @@ watch for device timeouts.
 ## Limits
 
 - Everything is computed in 32 bits; precision qualifiers are only checked.
-- Each scalar or vector of a varying takes a location of its own (varyings are not packed).
 - A variable outside uniform storage holds at most 4096 array elements.
 - A sampler array indexed by a variable has at most 64 elements; structs with samplers cannot be passed to functions.
 - Shadow lookups with a bias or explicit derivatives read the base level.

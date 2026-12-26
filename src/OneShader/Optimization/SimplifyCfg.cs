@@ -59,6 +59,12 @@ internal static class SimplifyCfg
 
             if (dropped is not null)
             {
+                // The branch back to a loop header has to stay, even when it is never taken (do { } while (false)).
+                if (dropped.Structure == StructureKind.Loop && !ReferenceEquals(b, dropped))
+                {
+                    continue;
+                }
+
                 IrUtil.RemovePhiPred(dropped, b);
             }
 

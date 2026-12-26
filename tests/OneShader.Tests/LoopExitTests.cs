@@ -156,4 +156,34 @@ public sealed class LoopExitTests
         string wgsl = Text(Shapes, CompileTarget.Wgsl, optimize);
         Assert.True(Regex.Count(wgsl, @"\bcontinue;") >= 4, wgsl);
     }
+
+    [Fact]
+    public void ADoLoopThatNeverRepeatsIsValidSpirv()
+    {
+        string? val = Oracles.Find("spirv-val");
+        Assert.SkipUnless(val is not null, "spirv-val is not installed");
+        var r = Compile("""
+            RWStructuredBuffer<int> Out;
+            [shader("compute")] [numthreads(1,1,1)]
+            void main(uint3 id : SV_DispatchThreadID)
+            {
+                int x = 0;
+                do { if (id.x > 0) continue; x++; } while (false);
+                Out[0] = x;
+            }
+            """, CompileTarget.SpirV, optimize: true);
+        Assert.True(r.Success, string.Join("\n", r.Diagnostics));
+        string file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(file, r.Blobs.Single().Data.ToArray());
+            var (code, output) = Oracles.Run(val!, ["--target-env", "vulkan1.2", file], Path.GetTempPath());
+            Assert.True(code == 0, output);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
 }
+

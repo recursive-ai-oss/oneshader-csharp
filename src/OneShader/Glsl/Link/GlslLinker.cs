@@ -318,19 +318,6 @@ internal sealed class GlslLinker
         }
     }
 
-    /// <summary>Locations a varying takes: one for each scalar or vector in it.</summary>
-    private static int LocationCount(GlslType type, int depth = 0)
-    {
-        long count = type.Kind switch
-        {
-            GlslTypeKind.Matrix => type.Columns,
-            GlslTypeKind.Array => (long)type.Length * LocationCount(type.Element!, depth + 1),
-            GlslTypeKind.Struct when depth < 64 => type.Struct!.Fields.Sum(f => (long)LocationCount(f.Type, depth + 1)),
-            _ => 1,
-        };
-        return count <= 1024 ? (int)count : 1024;
-    }
-
     private void LinkVaryings()
     {
         var outputs = new Dictionary<string, GlslVariable>(StringComparer.Ordinal);
@@ -339,7 +326,16 @@ internal sealed class GlslLinker
             outputs.TryAdd(output.Name, output);
         }
 
-        int next = 0;
+        int rows = Math.Clamp(_vertex.Version == 100
+            ? _limits.MaxVaryingVectors
+            : Math.Min(_limits.MaxVaryingVectors, Math.Min(_limits.MaxVertexOutputVectors, _limits.MaxFragmentInputVectors)),
+            0, GlslVaryingPacker.MaxRows);
+        long capacity = rows * 4L;
+        var items = new List<GlslVaryingPacker.Item>();
+        var packed = new List<(GlslVariable Input, int First, int End)>();
+        LinkError TooMany(string name) =>
+            new("'" + name + "' does not fit: the varyings need more than " + rows.ToString(CultureInfo.InvariantCulture) + " vectors.");
+
         foreach (var input in Variables(_fragment, GlslStorage.Varying))
         {
             if (!outputs.TryGetValue(input.Name, out var output))
@@ -368,16 +364,66 @@ internal sealed class GlslLinker
                 throw new LinkError("Varying '" + input.Name + "' is invariant in one shader only.");
             }
 
-            if (input.IsUsed)
+            // Only what the fragment shader statically uses takes room, and in GLSL ES 1.00 only if the vertex shader
+            // statically uses it too; otherwise it has no value to pass and reads as zero.
+            if (input.IsUsed && (output.IsUsed || _vertex.Version != 100))
             {
-                _plan.Varyings.Add(input.Name, next);
-                next += LocationCount(input.Type);
-                if (next > _limits.MaxVaryingVectors)
+                int first = items.Count;
+                if (!GlslVaryingPacker.Flatten(input.Type, input.Name, input.Interpolation == GlslInterpolation.Flat, input.IsCentroid, items, ref capacity))
                 {
-                    throw new LinkError("The varyings need more than " + _limits.MaxVaryingVectors + " vectors.");
+                    throw TooMany(input.Name);
                 }
+
+                packed.Add((input, first, items.Count));
             }
         }
+
+        // The built-in inputs the fragment shader reads count as well, though they need no location.
+        foreach (var builtIn in _fragment.BuiltIns)
+        {
+            if (builtIn.IsUsed && builtIn.BuiltIn is GlslBuiltInVariable.FragCoord or GlslBuiltInVariable.FrontFacing or GlslBuiltInVariable.PointCoord
+                && !GlslVaryingPacker.Flatten(builtIn.Type, builtIn.Name, false, false, items, ref capacity))
+            {
+                throw TooMany(builtIn.Name);
+            }
+        }
+
+        if (GlslVaryingPacker.Pack(items, rows) is { } left)
+        {
+            throw TooMany(left.Name);
+        }
+
+        PlaceVaryings(items, packed);
+    }
+
+    /// <summary>Turns the places in the grid into the components of each location, one location for each row in use.</summary>
+    private void PlaceVaryings(List<GlslVaryingPacker.Item> items, List<(GlslVariable Input, int First, int End)> packed)
+    {
+        var locations = new SortedDictionary<int, GlslVaryingLocation>();
+        foreach (var (input, first, end) in packed)
+        {
+            var slots = new List<int>();
+            for (int i = first; i < end; i++)
+            {
+                var item = items[i];
+                for (int element = 0; element < item.Count; element++)
+                {
+                    for (int vector = 0; vector < item.Vectors; vector++)
+                    {
+                        int row = item.Row + (element * item.RowsEach) + vector;
+                        slots.Add((row * 4) + item.Column);
+
+                        var held = locations.GetValueOrDefault(row);
+                        locations[row] = new GlslVaryingLocation(row, Math.Max(held.Components, item.Column + item.Components),
+                            item.Flat, held.Centroid || item.Centroid);
+                    }
+                }
+            }
+
+            _plan.Varyings.Add(input.Name, [.. slots]);
+        }
+
+        _plan.VaryingLocations.AddRange(locations.Values);
     }
 
     /// <summary>ESSL 1.00 4.6.4: an invariant fragment built-in needs the vertex output it comes from to be invariant.</summary>
@@ -405,6 +451,12 @@ internal sealed class GlslLinker
         _plan.DrawBuffers = drawBuffers ? Math.Max(1, _limits.MaxDrawBuffers) : 1;
         foreach (var variable in builtIns)
         {
+            // Both may be declared invariant; only one of them can be used, and only that one is an output.
+            if (!variable.IsUsed)
+            {
+                continue;
+            }
+
             if (variable.BuiltIn == GlslBuiltInVariable.FragColor)
             {
                 _outputs.Add(new GlslFragmentOutput("gl_FragColor", GlslDataType.FloatVec4, 0, 1));

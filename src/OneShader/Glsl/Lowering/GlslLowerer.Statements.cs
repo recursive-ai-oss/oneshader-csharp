@@ -178,10 +178,10 @@ internal sealed partial class GlslLowerer
                     Statement(loop.Initializer);
                 }
 
-                LowerLoop(loop.Condition, loop.Body, loop.Step, false);
+                LowerLoop(loop.Condition, loop.Body, loop.Step, false, loop.StepCalls);
                 break;
             case GlslDoStmt loop:
-                LowerLoop(loop.Condition, loop.Body, null, true);
+                LowerLoop(loop.Condition, loop.Body, null, true, loop.ConditionCalls);
                 break;
             case GlslSwitchStmt choice:
                 Switch(choice);
@@ -260,8 +260,27 @@ internal sealed partial class GlslLowerer
         }
     }
 
-    private void LowerLoop(GlslExpr? condition, GlslStmt body, GlslExpr? step, bool testAfter)
+    // SPIR-V wants a loop's continue construct, where the step and the condition of a do loop go, to always reach the back
+    // edge. A function can discard or never return, so when they call one they run at the start of the next round instead.
+    private void LowerLoop(GlslExpr? condition, GlslStmt body, GlslExpr? step, bool testAfter, bool calls)
     {
+        IrValue? again = null;
+        GlslExpr? repeatCondition = null;
+        GlslExpr? repeatStep = null;
+        if (calls)
+        {
+            again = _b.Alloca(ScalarType.Bool, "loop.again");
+            _b.Store(again, Constant.Bool(false));
+            if (testAfter)
+            {
+                (repeatCondition, condition, testAfter) = (condition, null, false);
+            }
+            else
+            {
+                (repeatStep, step) = (step, null);
+            }
+        }
+
         var header = NewBlock("loop.header");
         var test = NewBlock("loop.test");
         var inside = testAfter ? test : NewBlock("loop.body");
@@ -276,6 +295,24 @@ internal sealed partial class GlslLowerer
         _loop = loop;
         bool leaves = false;
         _b.Block = test;
+        if (again is not null)
+        {
+            If(_b.Load(again), () =>
+            {
+                if (repeatStep is not null)
+                {
+                    Effect(repeatStep);
+                }
+
+                if (repeatCondition is not null)
+                {
+                    leaves = true;
+                    If(Value(repeatCondition), () => { }, () => _b.Branch(merge));
+                }
+            }, null);
+            _b.Store(again, Constant.Bool(true));
+        }
+
         if (!testAfter)
         {
             if (condition is null)

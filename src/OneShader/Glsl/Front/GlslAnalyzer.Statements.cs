@@ -108,10 +108,11 @@ internal sealed partial class GlslAnalyzer
                     _loops--;
                     Expect("while");
                     Expect("(");
+                    int calls = _userCalls;
                     GlslExpr condition = Condition(Expression(), "do");
                     Expect(")");
                     Expect(";");
-                    return new GlslDoStmt(body, condition, line);
+                    return new GlslDoStmt(body, condition, line) { ConditionCalls = _userCalls != calls };
                 }
 
             case "switch" when _version == 300:
@@ -440,7 +441,9 @@ internal sealed partial class GlslAnalyzer
         }
 
         Expect(";");
+        int calls = _userCalls;
         GlslExpr? step = At(")") ? null : Expression();
+        bool stepCalls = _userCalls != calls;
         Expect(")");
 
         GlslVariable? index = null;
@@ -460,7 +463,7 @@ internal sealed partial class GlslAnalyzer
         }
 
         PopScope();
-        return new GlslForStmt(initializer, condition, step, body, line);
+        return new GlslForStmt(initializer, condition, step, body, line) { StepCalls = stepCalls };
     }
 
     private GlslVariable? CheckLoopForm(GlslStmt? initializer, GlslExpr? condition, GlslExpr? step, int line)

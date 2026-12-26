@@ -503,6 +503,9 @@ internal sealed class GlslForStmt(GlslStmt? initializer, GlslExpr? condition, Gl
     public GlslExpr? Step { get; } = step;
 
     public GlslStmt Body { get; } = body;
+
+    /// <summary>The step calls a function of the shader.</summary>
+    public bool StepCalls { get; init; }
 }
 
 internal sealed class GlslDoStmt(GlslStmt body, GlslExpr condition, int line) : GlslStmt(line)
@@ -510,6 +513,9 @@ internal sealed class GlslDoStmt(GlslStmt body, GlslExpr condition, int line) : 
     public GlslStmt Body { get; } = body;
 
     public GlslExpr Condition { get; } = condition;
+
+    /// <summary>The condition calls a function of the shader.</summary>
+    public bool ConditionCalls { get; init; }
 }
 
 /// <summary>The sections run in order; one without a break falls into the next.</summary>
